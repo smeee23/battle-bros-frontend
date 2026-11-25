@@ -6,7 +6,9 @@ import { createInjectedDriver } from './driver.mjs';
 import { createWalletService } from './service.mjs';
 import { mountWalletControls } from './ui.mjs';
 import { mountNeedsInfrastructure } from './needs-ui.mjs';
+import { toolCorePriceLabel } from './worlds.mjs';
 
+window.battleBrosToolCorePrice=toolCorePriceLabel;
 let storage;
 try { storage = window.localStorage; } catch { /* Private browsing can deny storage. */ }
 const settings = walletSettings(window.__battleBrosPublicData, location.hostname);

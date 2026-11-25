@@ -34,7 +34,7 @@
     }
     function report() {
       const error=validate(draft);
-      if(controls?.status)controls.status.textContent=error||'Hatch choices are ready. Your BattleBro stays in its cube until hatching is confirmed.';
+      if(controls?.status)controls.status.textContent=error||'Hatch choices are ready.';
     }
     function showDraft() {
       if(!controls)return;
@@ -42,12 +42,14 @@
       controls.weights.forEach((input,i)=>input.value=draft.weights[i]);report();
     }
     function saveDraft() {
-      if(!active||!controls)return;
+      if(!active||!controls)return false;
       draft={name:controls.name.value,character:controls.character.value,weights:controls.weights.map(input=>input.value)};
       let saved=true;
       try{hooks.storage?.setItem(key,JSON.stringify(draft));if(!hooks.storage)saved=false;}catch(_){saved=false;}
       report();
       if(!saved&&!validate(draft))controls.status.textContent='Choices are ready for this session. Browser storage is unavailable.';
+      hooks.onDraftChange?.();
+      return saved;
     }
     if(controls)for(const input of [controls.name,controls.character,...controls.weights])input.addEventListener('input',saveDraft);
     function refresh() {
@@ -97,18 +99,20 @@
       else if(lastConfirmed)apply(lastConfirmed.model,lastConfirmed.scope);
       else apply({identity:{tokenId:'preview',active:false,hatched:true}});
     }
-    function occupies(x,z) {
-      if(!active||!hooks.isHome())return false;
+    function spawnFootprintContains(x,z) {
       const center=hooks.center();
       return Math.abs(x-center.cellX)<=side/2+.5&&Math.abs(z-center.cellZ)<=side/2+.5;
+    }
+    function occupies(x,z) {
+      return active&&hooks.isHome()&&spawnFootprintContains(x,z);
     }
     function tick(time) {
       if(!active||!cube?.visible)return;
       // A gentle two-second breathing pulse, driven by the shared render clock.
       cube.children[2].material.emissiveIntensity=.4+1.4*(.5+.5*Math.sin(time*Math.PI));
     }
-    return {update,refresh,occupies,setPreview,tick,get previewing(){return previewing;},get active(){return active;},get cube(){return cube;},
-      get identity(){return identity;},getDraft:()=>draft?{...draft,weights:[...draft.weights]}:null};
+    return {update,refresh,occupies,spawnFootprintContains,setPreview,tick,get previewing(){return previewing;},get active(){return active;},get cube(){return cube;},
+      get identity(){return identity;},saveDraft,getDraft:()=>draft?{...draft,weights:[...draft.weights]}:null};
   }
   return {create,weights,validate,CHARACTERS};
 });

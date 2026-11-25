@@ -14,4 +14,5 @@ for(const [contract,name,args] of [
 }
 assert.match(source,/10n\*\*18n/);
 assert.doesNotMatch(source,/10n\*\*17n/);
+assert.doesNotMatch(source,/transact\('TerritoryBro','hatch'/,'Territory links to Home preparation for hatching');
 console.log('Territory transaction encoding matches canonical contract ABI');

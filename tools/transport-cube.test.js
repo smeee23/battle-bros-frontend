@@ -23,7 +23,7 @@ const homeTerrain={...terrain,group:api.worldGroup,worldToCell:(x,z)=>({x:Math.f
  cellToWorld:api.tilePos,getCell:(x,z)=>x>=0&&z>=0&&x<64&&z<64?terrain.getCell(x,z):null};
 vm.runInContext(html.slice(html.indexOf('  // Sparse local scenery inhabitants'),html.indexOf('  // ---------- transport cube ----------')),context);
 const start=html.indexOf('  // ---------- transport cube ----------');
-const access=html.indexOf('  function fpToolsAvailable()');vm.runInContext(html.slice(access,html.indexOf('\n',access)),context);
+const access=html.indexOf('  function fpToolsAvailable()');vm.runInContext(html.slice(access,html.indexOf('  const EXCAVATION_TUNING',access)),context);
 vm.runInContext(html.slice(start,html.indexOf('  function fpGroundYAt(',start))+
  '\nthis.transport={syncHomeBroPresence,ensureTransportCube,throwTransportCube,resetTransportCube,tickTransportCube,transportLanding,transportCubeBlocked,pauseTransportBattleBro,bindTransportBattleBro,state:transportCube};',context);
 const transport=context.transport;
@@ -205,7 +205,7 @@ const retainedHomeMover=registrations(traveling)[0];transport.ensureTransportCub
 fp.active=false;frames(30,true);assert.equal(traveling.parent,api.worldGroup,'Exiting home first person leaves Bro active');
 assert.equal(registrations(traveling)[0],retainedHomeMover,'Leaving first person preserves active home controller');
 fp.active=true;transport.resetTransportCube();
-console.log('Home transport: 28 forms, blocked home tools, automatic packing/home return, repeated endless capture-release, same identity/gameplay, rebuilt contacts and normal movement passed.');
+console.log('Home transport: 28 forms, disabled Home cube, automatic packing/home return, repeated endless capture-release, same identity/gameplay, rebuilt contacts and normal movement passed.');
 transport.syncHomeBroPresence({territory:'2'});
 assert.equal(traveling.parent,null);assert.equal(registrations(traveling).length,0,'Defenders leave Home movement registries');
 context.switchFPWorld(true);assert.equal(transport.throwTransportCube(),false,'A defender cannot be redeployed from its territory');

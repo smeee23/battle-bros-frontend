@@ -11,6 +11,7 @@ module.exports=function installTerrainRendering(context,html) {
   +section('  function terrainVoxelMaterials(','  function addVoxelTerrainTop(')
   +section('  function getBoxGeometry(','  function getVoxelBoxGeometry(')
   +section('  function getOpenBoxGeometry(','  // A rounded extruded slab')
+  +section('  function applyPathDeckShader(','  function terrainRiseForLevel(')
   +section('  function terrainTileMaterials(','  function updateHomeCapEdges('),context);
  const fn=name=>{const a=html.indexOf('  function '+name+'(');return html.slice(a,html.indexOf('\n  }',a)+4);};
  vm.runInContext('Object.assign(M,{'+section('    trunk:     new','    wallCream:')

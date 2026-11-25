@@ -7,13 +7,24 @@ export async function seedEstablishedGame({provider,ethers,admin,bros,combat,nee
   await provider.send('hardhat_setBalance',[player,'0x'+(100n*10n**18n).toString(16)]);
   await provider.send('hardhat_impersonateAccount',[player]);
   const owner=new ethers.JsonRpcSigner(provider,player),tx=async promise=>(await promise).wait();
-  const training=[0,0,10000],defense=[10000,0,0];
+  // Attack, Defend, Counter weights in basis points. Veterans keep enough
+  // Counter recovery for the battles that bring them to level 2.
+  const trainingByToken=[
+    [1,[7000,2000,1000]],
+    [2,[1000,7000,2000]],
+    [3,[1500,1000,7500]],
+    [4,[0,0,10000]],
+    [7,[7000,3000,0]], // The first day of Attack recovery must fund the opening claim.
+    [8,[3400,3300,3300]],
+  ];
+  const defense=[10000,0,0];
   const advance=async seconds=>{await provider.send('evm_increaseTime',[seconds]);await provider.send('evm_mine',[]);};
   const boost=async()=>tx(stETH.rebase((await stETH.totalPooledEther())*101n/100n));
   try {
     for(let token=1;token<=8;token++)await tx(bros.connect(token<=6?owner:opponent).mintWithETH({value:10n**18n}));
     await boost();
-    for(const token of [1,2,3,4,7,8])await tx(bros.connect(token<=6?owner:opponent).hatch(token,(token-1)%4,training,defense,`Local Bro ${token}`));
+    for(const [token,training] of trainingByToken)
+      await tx(bros.connect(token<=6?owner:opponent).hatch(token,(token-1)%4,training,defense,`Local Bro ${token}`));
     await advance(86400);
     await tx(combat.connect(opponent).claim(1,7,(await combat.locations(1)).nonce,defense));
     const coder=ethers.AbiCoder.defaultAbiCoder(),domain=ethers.keccak256(ethers.toUtf8Bytes('BATTLE_RESULT'));
@@ -23,8 +34,8 @@ export async function seedEstablishedGame({provider,ethers,admin,bros,combat,nee
       const location=await combat.locations(1),defender=await bros.broState(7),id=await combat.nextChallengeId();
       await tx(combat.connect(owner).challenge(1,token,2,10,location.nonce,defender.defenseNonce,(await provider.getBlock('latest')).timestamp+120,defense));
       const challenge=await combat.challengeState(id);
-      const aw=20n+(10n*100n/challenge.attackerCapacity)*6n;
-      const dw=20n*challenge.config.defenderBps/10000n;
+      const aw=20n+(challenge.power*100n/challenge.attackerCapacity)*6n;
+      const dw=(20n+challenge.reserves[0]*100n/challenge.defenderCapacity)*challenge.config.defenderBps/10000n;
       // Choose a reproducible mock fulfillment before submission; never reroll an accepted seed.
       let seed=1n;
       while(BigInt(ethers.keccak256(coder.encode(['uint256','uint256','address','uint256','bytes32'],[seed,31337,combat.target,id,domain])))%(aw+dw)>=aw)seed++;

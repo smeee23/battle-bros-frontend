@@ -6,7 +6,7 @@ let paused=0,bound=0,stored=0;
 const context=vm.createContext({baseBattleBroPrototype:root,worldGroup:group,explorationActive:false,
  activeFPTerrain:()=>({groundYAt:()=>7}),battleBroFamily:()=> 'monsters',SPECTER_HOVER_CLEARANCE:.3,
  pauseTransportBattleBro:()=>paused++,bindTransportBattleBro:()=>bound++,isHomeBroUnhatched:()=>false,
- ensureTransportCube:()=>({suspend:()=>stored++}),fpToolsAvailable:()=>true,battleBrosMessages:require('../assets/game-messages')()});
+ ensureTransportCube:()=>({suspend:()=>stored++}),fpCubeAvailable:()=>context.explorationActive,battleBrosMessages:require('../assets/game-messages')()});
 const start=html.indexOf('  // ---------- transport cube ----------'),end=html.indexOf('  function pauseTransportBattleBro(',start);
 vm.runInContext(html.slice(start,end),context);
 const sync=model=>context.syncHomeBroPresence(model);
@@ -21,5 +21,6 @@ const other=new THREE.Group();group.add(other);context.baseBattleBroPrototype=ot
 assert.equal(root.parent,null,'Changing NFTs cannot restore the old defender');assert.equal(other.parent,group);
 sync({territory:'3'});assert.equal(other.parent,null,'Newly selected defenders are absent too');
 const a=html.indexOf('  function throwTransportCube()'),b=html.indexOf('  function tickTransportCube(',a);
-vm.runInContext(html.slice(a,b),context);assert.equal(context.throwTransportCube(),false);assert.match(context.battleBrosMessages.current.text,/defending/);
+vm.runInContext(html.slice(a,b),context);context.explorationActive=true;
+assert.equal(context.throwTransportCube(),false);assert.match(context.battleBrosMessages.current.text,/defending/);
 console.log('Home BRO presence: confirmed defense, refresh stability, travel, departure restoration, NFT switches and blocked defender transport passed');

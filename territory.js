@@ -77,12 +77,14 @@ function render(){
     management.append(button('Request today’s needs seed',()=>transact('NeedsOracle','requestNeeds',[]),'secondary'));
     management.append(button('Mint with 1 ETH',()=>transact('TerritoryBro','mintWithETH',[],'0x'+(10n**18n).toString(16))));
     management.append(button('Approve 1 stETH',()=>transact('StETH','approve',[contract('vault'),10n**18n]),'secondary'),button('Mint with 1 stETH',()=>transact('TerritoryBro','mintWithStETH',[])));
-    if(own.some(b=>b.hatchedAt==='0')){const unhatched=makeSelect(own.filter(b=>b.hatchedAt==='0').map(b=>({value:b.tokenId,label:`Unhatched #${b.tokenId}`})));
-      const name=document.createElement('input');name.placeholder='BattleBro name';name.setAttribute('aria-label','BattleBro name');management.append(name);
-      const kind=makeSelect([{value:'0',label:'Juggernaut'},{value:'1',label:'Monster'},{value:'2',label:'Specter'},{value:'3',label:'Longneck'}],'0');
-      kind.setAttribute('aria-label','BRO type at hatch');
-      const kindLabel=make('label','','BRO type at hatch ');kindLabel.append(kind);
-      management.append(unhatched,kindLabel,button('Hatch with balanced weights',()=>transact('TerritoryBro','hatch',[unhatched.value,Number(kind.value),[3334,3333,3333],[3334,3333,3333],name.value]),'secondary'));}
+    for(const b of own.filter(b=>b.hatchedAt==='0')){
+      const home=new URL('index.html',location.href);
+      home.searchParams.set('battleBroId',b.tokenId);
+      if(params.has('manifestUrl'))home.searchParams.set('manifestUrl',manifestUrl);
+      const link=make('a','',`Prepare Home for BRO #${b.tokenId}`);
+      link.href=home.href;
+      management.append(link);
+    }
     for(const b of own.filter(b=>b.hatchedAt==='0'))management.append(button(`Withdraw unhatched #${b.tokenId}`,()=>transact('TerritoryBro','withdrawAll',[b.tokenId]),'danger'));
     const hatchedBros=own.filter(b=>b.hatchedAt!=='0');
     if(hatchedBros.length){const select=makeSelect(hatchedBros.map(b=>({value:b.tokenId,label:`${broLabel(b)} · Level ${b.level}`})));

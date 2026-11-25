@@ -16,7 +16,7 @@ const context = vm.createContext({ THREE, world, GRID: 20, M: {...materials,ston
   getWorldCell, ensureWorldCell: (x,z) => { world[x] ||= []; return world[x][z] ||= empty(); },
   terrainLevelForCell: c => c?.terrainFloors || 1,
   terrainConsumeLocks: new Map(), neighborInspectionState: {active: false}, setCellMutationAuthority: 'test',
-  BASE_TERRAIN: 'stone', MAX_TERRAIN_FLOORS: 64, MAX_FLOORS: 8, AIR_COMMAND_MAX_LEVEL: 8,
+  BASE_TERRAIN: 'stone', MIN_HOME_TERRAIN_LEVEL: -2, MAX_TERRAIN_FLOORS: 64, MAX_FLOORS: 8, AIR_COMMAND_MAX_LEVEL: 8,
   CROP_KINDS: new Set(), isGenerationPlantKind: () => false,
   normalizeBuildingType: x => x || null, normalizeAppearance: x => x ? {...x} : null,
   sameAppearance: (a,b) => JSON.stringify(a) === JSON.stringify(b), tileLevelForCell: c => c.terrainFloors,

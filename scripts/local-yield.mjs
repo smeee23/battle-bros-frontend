@@ -14,6 +14,6 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
     const result=await addLocalYield(args[1]);
     console.log('Added 1% test yield to existing deposits. New mints need another yield update.');
     console.log('Transaction: '+result.transactionHash+' · Block '+result.blockNumber);
-    console.log('Wait for the publication to update, then refresh the Territory dashboard to hatch.');
+    console.log('Wait for the publication to update, then refresh hatch status in your BRO’s Home.');
   }catch(error){console.error(error.cause?.code==='ECONNREFUSED'?'Start npm run local:dev before adding test yield.':error.message);process.exitCode=1;}
 }

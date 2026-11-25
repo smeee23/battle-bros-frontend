@@ -18,7 +18,7 @@ const context=vm.createContext({window:{},document:{getElementById:id=>({'minima
  leaveExcavation(){},resetTransportCube(){},fpEyeHeight:()=>.6,fpGroundYAt:()=>.6});
 vm.runInContext(section('  let minimapRepaintQueued =','  function hoveredStatusWorldCell(')
  +section('  function redrawMinimap()','  function drawMinimapProp(')
- +section('  function switchFPWorld(other)','  function cancelFPWarp()'),context);
+ +section('  function switchFPWorld(','  function cancelFPWarp()'),context);
 const flush=()=>{while(frames.length)frames.shift()();};
 context.requestMinimapRepaint();assert(wrap.hidden);assert.equal(frames.length,0);assert.equal(snapshots,0);
 for(const board of ['Home','Territory','Home']) {

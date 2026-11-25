@@ -133,15 +133,25 @@ violet incubation cube with a pulsing red seam at the grid center. Its footprint
 protected while the rest of Home remains editable. The cube is a scene object,
 not a serialized terrain/building edit; world reloads reposition the same model.
 
-The Stats menu shows an Unhatched BattleBro section for a name, one of the four
-character families, and three training percentages totaling 100%. These are
-local drafts scoped by chain, deployment, and token ID. They do not submit a
-hatch transaction, select an onchain kind mapping, or change published status.
-Refresh hatch status reloads the existing publication without using an RPC.
+**Needs → Review Care** in Stats opens Get Home Ready and walks an unhatched BRO’s owner through gathering Core on
+a sky island, shaping Home terrain, planting an ornamental plant, closing a
+Plasma Fence, building a Tower or Habitat, and planting food. The enclosure must
+cover 36–500 squares, leave the incubation area outside, and contain both the housing
+and the garden. Core and terrain milestones are tracked on this device per BRO.
+The checklist checks the current Home for the plant, fence, housing, and crop.
 
-Transport, travel to other worlds, flight, arena entry, and training-building
-entry are blocked until a confirmed hatched record arrives. Walking and Home
-construction remain available. Failed publication reads preserve the last
+Use **Save draft** at any point to keep your checklist progress, Home edits,
+and hatch choices on this device. Complete **Home world → Save world** with
+your wallet before hatching. Further Home edits require another signed save.
+Enter a name, choose a character family and training weights, then use
+**Refresh hatch status** to check the confirmed yield. **Hatch** unlocks at
+0.0019 stETH of available yield. The transaction uses the existing contract and
+starts with balanced defense weights.
+
+Walking, Endless travel, Core mining, and Home construction are available before hatching.
+The Home transporter and **Walk (first-person other)** both enter Endless.
+BRO deployment, flight, arena entry, and training-building
+entry require a confirmed hatch. Failed publication reads preserve the last
 confirmed mode. Confirmed hatching hides the setup section/cube and restores the
 existing character. No new animation loop or per-frame blockchain/S3 reads are
 introduced. `node tools/unhatched-home.test.js` covers the controller, production
@@ -324,7 +334,7 @@ npm run local:yield -- --url http://127.0.0.1:3019
 
 Keep `npm run local:dev` running. This calls the same local-only control as the button and submits a real positive rebase to that run's mock stETH. It increases the value of all existing deposits by 1%; it does not lower the hatch threshold or automatically hatch a BRO. A fresh 1 ETH BRO gains approximately 0.01 stETH yield, above the 0.0019 requirement. A later mint needs a later yield update. Resume mining first if it is paused.
 
-Wait for the indexer/publisher, refresh the Territory dashboard, enter a name, and use **Hatch with balanced weights** from the owning wallet. Refresh Home after confirmation to see the hatched state. Advancing time alone does not generate mock yield.
+Wait for the indexer/publisher, then use **Prepare Home for BRO** in the Territory dashboard. Open **Needs → Review Care**, complete Get Home Ready, and select **Hatch** from the owning wallet. Advancing time alone does not generate mock yield.
 
 ### Selected BRO and cosmetics
 

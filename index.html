@@ -1307,15 +1307,9 @@
     overflow-y: visible;
     scrollbar-width: none;
   }
-  #fence-tool-hint {
-    position: fixed; bottom: 68px; left: 50%; transform: translateX(-50%);
-    width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box;
-    text-align: center; z-index: 151; pointer-events: none;
-  }
   #fence-orientation { margin-top: 6px; pointer-events: auto; }
   #fence-orientation button { cursor: pointer; padding: 5px 10px; border: 1px solid #8fa7b5; border-radius: 6px; background: white; color: #243747; }
   #fence-orientation button[aria-pressed="true"] { background: #243747; color: white; }
-  body.showcase #fence-tool-hint, body.generation-locked #fence-tool-hint { display: none; }
   .toolbar::-webkit-scrollbar { display: none; }
   .toolbar-world-slot {
     height: 44px;
@@ -1583,26 +1577,17 @@
     border-radius: 50%;
     animation: spin 0.75s linear infinite;
   }
-  .tool kbd {
-    display: inline-block;
-    font-family: 'Inter', monospace;
-    font-size: 9px;
-    color: #b9b1a3;
-    margin-top: -2px;
-  }
-
-  /* Toolbar tools (non-flyout): icons stay. On hover, the text label swaps
-     for the keyboard shortcut. Flyouts are unaffected. */
-  .toolbar .tool:not(.flyout-tool) kbd {
+  .tool-price {
     display: none;
     font-weight: 700;
     color: var(--ink);
     font-size: 10.5px;
+    white-space: nowrap;
   }
-  .toolbar .tool:not(.flyout-tool):hover > span:not(.chev):not(.tool-icon) {
+  .has-core-price:is(:hover,:focus-visible) > :is(.tool-label,.tool-resource) {
     display: none;
   }
-  .toolbar .tool:not(.flyout-tool):hover kbd {
+  .has-core-price:is(:hover,:focus-visible) > .tool-price {
     display: inline-block;
   }
 
@@ -1886,18 +1871,10 @@
     height: 42px;
     flex: 0 0 auto;
   }
-  /* Lock label/kbd line-height so the button stays single-line regardless
-     of the page font's default leading. */
-  .flyout .tool.flyout-tool > span:not(.chev),
-  .flyout .tool.flyout-tool > kbd {
+  .flyout .tool.flyout-tool > span:not(.chev) {
     line-height: 1;
     margin: 0;
   }
-  /* Flyout: hide the kbd by default and swap label ↔ kbd on hover so the
-     button stays one line tall. */
-  .flyout .tool.flyout-tool kbd { display: none; }
-  .flyout .tool.flyout-tool:hover > span:not(.chev) { display: none; }
-  .flyout .tool.flyout-tool:hover kbd { display: inline-block; }
   .flyout[hidden] { display: none; }
   .flyout-item {
     min-width: 56px;
@@ -1913,6 +1890,11 @@
     white-space: nowrap;
     transition: background 0.12s, color 0.12s, border-color 0.12s;
   }
+  .flyout-item.has-core-price { display: inline-grid; place-items: center; }
+  .flyout-item.has-core-price > :is(.tool-label,.tool-price) { grid-area: 1 / 1; display: block; }
+  .flyout-item.has-core-price > .tool-price { visibility: hidden; }
+  .flyout-item.has-core-price:is(:hover,:focus-visible) > .tool-label { display: block; visibility: hidden; }
+  .flyout-item.has-core-price:is(:hover,:focus-visible) > .tool-price { visibility: visible; }
   .flyout-item:hover { background: var(--line-soft); color: var(--ink); }
   .flyout-item.active {
     background: rgba(255, 255, 255, 0.78);
@@ -4307,7 +4289,6 @@
     .tool { min-width: 50px; min-height: 50px; }
     .tool-group-btn { min-width: 54px; min-height: 50px; }
     .flyout-item { min-height: 40px; padding: 10px 14px; }
-    .tool kbd { display: none; }
   }
   html.ai-disabled [data-ai-interface] { display: none !important; }
   .battlebro-sidebar {
@@ -4520,10 +4501,24 @@
 <style>
   #local-transactions-link[hidden] { display:none !important; }
   #unhatched-home-controls[hidden] { display:none; }
-  #unhatched-home-controls label { display:grid; gap:5px; margin:10px 0; font-size:12px; }
-  #unhatched-home-controls input, #unhatched-home-controls select { box-sizing:border-box; width:100%; padding:9px; border:1px solid #b9ad96; border-radius:8px; background:#fffaf0; color:inherit; font:inherit; }
-  #unhatched-home-controls fieldset { margin:12px 0; border:1px solid #b9ad96; border-radius:8px; padding:8px 12px; }
-  #unhatched-home-controls legend { font-size:12px; padding:0 4px; }
+  #need-review-popup { position:fixed; z-index:47; top:64px; left:12px; box-sizing:border-box; width:min(395px, calc(100vw - 24px)); max-height:calc(100dvh - 170px); padding:16px; }
+  #need-review-popup[hidden] { display:none; }
+  .need-review-brief { display:grid; grid-template-columns:70px minmax(0,1fr); gap:10px; align-items:center; margin:12px 0; }
+  .need-review-brief canvas { width:70px; height:70px; }
+  .need-review-brief p { margin:0; padding:10px; border-radius:10px; background:#efe3c4; color:#312b22; line-height:1.5; }
+  #hatch-home-instruction { box-sizing:border-box; height:126px; overflow:auto; }
+  #hatch-review-details label { display:grid; gap:5px; margin:10px 0; font-size:12px; }
+  #hatch-review-details input, #hatch-review-details select { box-sizing:border-box; width:100%; padding:9px; border:1px solid #b9ad96; border-radius:8px; background:#fffaf0; color:inherit; font:inherit; }
+  #hatch-review-details fieldset { margin:12px 0; border:1px solid #b9ad96; border-radius:8px; padding:8px 12px; }
+  #hatch-review-details legend { font-size:12px; padding:0 4px; }
+  #hatch-home-steps { margin:8px 0; padding-left:22px; font-size:12px; line-height:1.6; }
+  #hatch-home-steps button { padding:2px 4px; border:0; border-radius:4px; background:transparent; color:inherit; font:inherit; text-align:left; cursor:pointer; }
+  #hatch-home-steps button:hover, #hatch-home-steps button:focus-visible { background:#eadbb9; }
+  #hatch-home-steps [aria-current="step"] { font-weight:700; }
+  #hatch-home-steps [data-complete="true"]::after { content:' ✓'; }
+  body:has(#need-review-popup:not([hidden]) #hatch-review-details:not([hidden])) #toolbar { z-index:30; }
+  #toolbar .tutorial-toolbar-target { outline:2px solid #5ce7ff; outline-offset:-3px; box-shadow:inset 0 0 16px rgba(41,204,241,.58); }
+  body.bro-unhatched #bro-needs-controls > [data-needs] { display:none; }
   body.bro-unhatched #battlebro-character-preview, body.bro-unhatched #battlebro-arena-action { display:none !important; }
 </style>
 <link rel="stylesheet" href="assets/wallet.css">
@@ -4587,7 +4582,7 @@
     #excavation-inventory { display:flex; gap:12px; flex-wrap:wrap; }
     #excavation-hud[data-category="warning"] #excavation-status { color:#ffe09a; }
     #excavation-hud[data-category="error"] #excavation-status { color:#ff8e8e; }
-    #excavation-hud[data-mode="home-building"] { bottom:110px; }
+    #excavation-hud[data-mode="home-building"] { bottom:110px; z-index:40; }
     @media(max-width:600px){ #excavation-hud { width:min(360px,calc(100vw - 32px)); } }
     #fp-tools { position:fixed; right:18px; bottom:24px; z-index:151; color:#e3fff8; font:13px system-ui; }
     #fp-tools-toggle { border:1px solid #ffffff8c; border-radius:18px; padding:10px 16px; background:#ffffffb8; color:var(--ink); cursor:pointer; backdrop-filter:blur(22px) saturate(180%); }
@@ -4603,8 +4598,9 @@
     #fp-territory-search button { min-height:36px; padding:6px 12px; border:1px solid #ccd2dc; }
     #fp-territory-search button[hidden] { display:none; }
     #fp-territory-search p { margin:6px 0 0; }
-    #fp-tool-menu button:hover { background:#ffffffa8; }
+    #fp-tool-menu button:hover:not(:disabled) { background:#ffffffa8; }
     #fp-tool-menu button[aria-pressed="true"] { background:#ffffffd1; border-color:var(--accent); box-shadow:0 1px 2px #141e320f; }
+    #fp-tool-menu button[data-tool]:disabled { opacity:.5; filter:grayscale(1); cursor:not-allowed; }
     #fp-tool-menu button:focus-visible, #fp-tools-toggle:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
     #fp-tool-menu .tool-thumb { width:52px; height:52px; pointer-events:none; filter:contrast(1.45) brightness(.78) saturate(1.28); }
     #fp-tool-menu kbd { font:10px system-ui; opacity:.65; }
@@ -4627,9 +4623,15 @@
     </div>
     <button id="fp-tools-toggle" type="button" aria-controls="fp-tool-menu" aria-expanded="false">Q · Walking tools</button>
   </div>
-  <div id="excavation-hud" hidden role="status" aria-live="polite" aria-atomic="true">
-    <strong id="fp-equipped-tool-label">Axe equipped · 10% chance to find a Core per broken layer</strong>
-    <div id="excavation-status"></div>
+  <div id="excavation-hud" hidden>
+    <div role="status" aria-live="polite" aria-atomic="true">
+      <strong id="fp-equipped-tool-label">Axe equipped · Dig on sky islands for Cores</strong>
+      <div id="excavation-status"></div>
+    </div>
+    <div id="fence-orientation" role="group" aria-label="Single-piece fence orientation" hidden>
+      <button type="button" data-fence-side="center-z" aria-pressed="false">N ↔ S</button>
+      <button type="button" data-fence-side="center-x" aria-pressed="true">E ↔ W</button>
+    </div>
   </div>
   <div class="battlebro-sidebar" id="battlebro-sidebar">
   <button class="battlebro-sidebar-toggle" id="battlebro-sidebar-toggle" type="button" aria-controls="battlebro-panel" aria-expanded="true" aria-label="Collapse user stats">
@@ -4644,22 +4646,17 @@
     <div id="bro-player-controls" aria-label="Your BRO"></div>
     <button class="btn" id="unhatched-preview-toggle" type="button" aria-pressed="false">Test unhatched mode</button>
     <p class="battlebro-panel-note" id="unhatched-preview-status" role="status" hidden>Local preview · Published BattleBro data is unchanged.</p>
-    <section class="battlebro-panel-section" id="unhatched-home-controls" hidden aria-label="Unhatched BattleBro">
-      <h3>Unhatched BattleBro</h3>
-      <p class="battlebro-panel-note">Your BattleBro is growing inside the violet cube. You can keep building at Home; transport and the training building unlock after hatching.</p>
-      <label>Name<input id="hatch-name" type="text" autocomplete="off" placeholder="Name your BattleBro"></label>
-      <label>Character type<select id="hatch-character"><option value="juggernaut">Juggernaut</option><option value="monsters">Monster</option><option value="specter">Specter</option><option value="longneck">Longneck</option></select></label>
-      <fieldset><legend>Training weights · Total 100%</legend>
-        <label>Attack %<input id="hatch-attack" type="number" min="0" max="100" step="0.01" value="33.34"></label>
-        <label>Defend %<input id="hatch-defend" type="number" min="0" max="100" step="0.01" value="33.33"></label>
-        <label>Counter %<input id="hatch-counter" type="number" min="0" max="100" step="0.01" value="33.33"></label>
-      </fieldset>
-      <p class="battlebro-panel-note">Choices are saved on this device. Preparing them does not hatch your BattleBro.</p>
-      <p class="battlebro-panel-note" id="hatch-draft-status" role="status" aria-live="polite"></p>
-      <button class="btn" id="hatch-refresh" type="button">Refresh hatch status</button>
-    </section>
     <div class="battlebro-panel-grid" id="battlebro-core-stats"></div>
-    <details class="battlebro-panel-section battlebro-panel-disclosure" id="bro-needs-controls" aria-label="Selected BRO Needs" open><summary>Needs</summary></details>
+    <details class="battlebro-panel-section battlebro-panel-disclosure" id="bro-needs-controls" aria-label="Selected BRO Needs" open>
+      <summary>Needs</summary>
+      <article id="unhatched-home-controls" hidden>
+        <div class="battlebro-panel-grid"><span>Need</span><strong>Get Home Ready</strong></div>
+        <button id="hatch-review-open" type="button" aria-haspopup="dialog">Review Care</button>
+        <button class="btn" id="hatch-submit" type="button" disabled>Hatch</button>
+        <p class="battlebro-panel-note" id="hatch-submit-status" role="status" aria-live="polite"></p>
+      </article>
+      <div data-needs></div>
+    </details>
     <details class="battlebro-panel-section battlebro-panel-disclosure" open>
       <summary>Combat reserves</summary>
       <div class="battlebro-panel-grid" id="battlebro-reserves"></div>
@@ -4687,6 +4684,7 @@
     <div class="battlebro-panel-section">
       <h3>Excavation Cores</h3>
       <div id="excavation-inventory" aria-live="polite">Cores: <b id="excavation-core-count">0</b></div>
+      <button id="excavation-core-spend" class="btn battlebro-info-action" type="button" disabled>Spend 1 Core</button>
       <p id="excavation-core-status" class="battlebro-panel-note" role="status">Select a BRO to save Cores across sessions.</p>
       <p class="battlebro-panel-note">Dig up Cores that match your selected BRO’s core color.</p>
       <p class="battlebro-panel-note">Enter Walk mode, then open Tools (Q) to equip the axe.</p>
@@ -4701,6 +4699,7 @@
       <h3>Appearance</h3>
       <p class="battlebro-panel-note">Choose your skin and colors. Save appearance signs your cosmetic changes. Save weights updates only your training allocation onchain. Return outside discards unsaved changes.</p>
       <div id="training-appearance-options"></div>
+      <p class="battlebro-panel-note" id="training-appearance-core-cost" aria-live="polite" hidden></p>
       <p class="battlebro-panel-note" id="training-appearance-status" role="status"></p>
       <button class="btn" id="training-appearance-done" type="button" disabled>Save appearance</button>
       <button class="btn" id="training-weights-save" type="button" disabled>Save weights</button>
@@ -4709,6 +4708,39 @@
     <span class="battlebro-mock-badge" id="battlebro-source-badge">NOT CONNECTED</span>
   </aside>
   </div>
+  <section id="need-review-popup" class="battle-history-dialog" role="dialog" aria-labelledby="need-review-title" hidden>
+    <div class="battle-history-head">
+      <h2 id="need-review-title"></h2>
+      <button id="need-review-close" class="battle-history-close" type="button" aria-label="Close Need review">&times;</button>
+    </div>
+    <div class="need-review-brief">
+      <canvas id="need-review-astronaut" aria-hidden="true"></canvas>
+      <p class="battlebro-panel-note" id="hatch-home-instruction" aria-live="polite" hidden></p>
+      <p class="battlebro-panel-note" id="need-review-description" hidden></p>
+    </div>
+    <div id="need-review-activity" hidden>
+      <p class="battlebro-panel-note" id="need-review-status" role="status"></p>
+      <p class="battlebro-panel-note" id="need-review-error" role="status" hidden></p>
+      <button class="btn" id="need-review-start" type="button" hidden>Start activity</button>
+      <button class="btn" id="need-review-cancel" type="button" hidden>Cancel activity</button>
+    </div>
+    <div id="hatch-review-details" hidden>
+      <ol id="hatch-home-steps" aria-label="Home preparation"></ol>
+      <label>Name<input id="hatch-name" type="text" autocomplete="off" placeholder="Name your BattleBro"></label>
+      <label>Character type<select id="hatch-character"><option value="juggernaut">Juggernaut</option><option value="monsters">Monster</option><option value="specter">Specter</option><option value="longneck">Longneck</option></select></label>
+      <fieldset><legend>Training weights · Total 100%</legend>
+        <label>Attack %<input id="hatch-attack" type="number" min="0" max="100" step="0.01" value="33.34"></label>
+        <label>Defend %<input id="hatch-defend" type="number" min="0" max="100" step="0.01" value="33.33"></label>
+        <label>Counter %<input id="hatch-counter" type="number" min="0" max="100" step="0.01" value="33.33"></label>
+      </fieldset>
+      <p class="battlebro-panel-note">Choices autosave on this device. Defense starts with balanced weights.</p>
+      <p class="battlebro-panel-note" id="hatch-draft-status" role="status" aria-live="polite"></p>
+      <button class="btn" id="hatch-save-draft" type="button">Save draft</button>
+      <p class="battlebro-panel-note" id="hatch-local-save-status" role="status"></p>
+      <p class="battlebro-panel-note" id="hatch-yield-status" role="status" hidden></p>
+      <button class="btn" id="hatch-refresh" type="button">Refresh hatch status</button>
+    </div>
+  </section>
   <script>
     (() => {
       const sidebar = document.getElementById('battlebro-sidebar');
@@ -5645,12 +5677,6 @@
     </form>
   </div>
 
-  <div id="fence-tool-hint" role="status" hidden>
-    <div id="fence-orientation" role="group" aria-label="Single-piece fence orientation">
-      <button type="button" data-fence-side="center-z" aria-pressed="false">N ↔ S</button>
-      <button type="button" data-fence-side="center-x" aria-pressed="true">E ↔ W</button>
-    </div>
-  </div>
   <div class="toolbar" id="toolbar"></div>
   <div class="flyout" id="flyout" hidden></div>
 
@@ -5770,6 +5796,8 @@
   <script src="assets/battlebro-jump.js"></script>
   <script src="assets/transport-cube.js"></script>
   <script src="assets/unhatched-home.js"></script>
+  <script src="assets/hatch-home.js"></script>
+  <script src="assets/astronaut-guide.js"></script>
   <script src="assets/bro-appearance.js"></script>
   <script src="assets/weight-eligibility.js"></script>
   <script src="assets/training-weights.js"></script>
@@ -7598,6 +7626,7 @@
     window.syncDefenseWeightVisibility?.();
     const sidebar=document.getElementById('battlebro-sidebar');sidebar.classList.toggle('is-collapsed',state.saved.collapsed);
     document.getElementById('battlebro-sidebar-toggle').setAttribute('aria-expanded',String(!state.saved.collapsed));
+    if(typeof syncFPTools==='function')syncFPTools(true);
     if(resume&&fp.active){resetTransportCube(false);tickFP(0);
       if(!commit.pending)try{renderer.domElement.requestPointerLock?.()?.catch?.(()=>{});}catch(_){} }
   }
@@ -7963,9 +7992,9 @@
     grassHi:   new THREE.MeshLambertMaterial({ color: ALIEN_VEGETATION.grassHi, side: THREE.FrontSide }),
     dirt:      new THREE.MeshLambertMaterial({ color: 0x705146, side: THREE.FrontSide }),
     dirtRich:  new THREE.MeshLambertMaterial({ color: 0x62473d, side: THREE.FrontSide }),
-    path:      new THREE.MeshLambertMaterial({ color: 0xf2d29c, side: THREE.FrontSide }),
-    pathTrim:  new THREE.MeshLambertMaterial({ color: 0xd9b780, side: THREE.FrontSide }),
-    pathScuff: new THREE.MeshLambertMaterial({ color: 0xc9aa70, side: THREE.FrontSide }),
+    path:      new THREE.MeshStandardMaterial({ color: 0x8798ae, metalness: 0.34, roughness: 0.38 }),
+    pathTrim:  new THREE.MeshLambertMaterial({ color: 0x404e61, side: THREE.FrontSide }),
+    pathScuff: new THREE.MeshLambertMaterial({ color: 0x6d7c90, side: THREE.FrontSide }),
     water:     new THREE.MeshLambertMaterial({ color: 0x3a8fcc, side: THREE.FrontSide }),
     waterDk:   new THREE.MeshLambertMaterial({ color: 0x2f77ad, side: THREE.FrontSide }),
     waterFoam: new THREE.MeshLambertMaterial({ color: 0xbbe9ff, transparent: true, opacity: 0.74, side: THREE.FrontSide }),
@@ -8270,14 +8299,88 @@
   }
 
   // -------- tile factory --------
+  function applyPathDeckShader(shader, links) {
+    // Thumbnails and individual tiles use a uniform. Batched terrain carries
+    // the same north/south/west/east flags on each instance.
+    const varyings = 'varying vec2 vDeckPosition;\nvarying float vDeckTop;\nvarying vec4 vDeckLinks;\n';
+    if (links) shader.uniforms.pathLinks = { value: links };
+    shader.vertexShader = (links ? 'uniform vec4 pathLinks;\n' : 'attribute vec4 capPathLinks;\n') + varyings + shader.vertexShader;
+    shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `
+      #include <begin_vertex>
+      vDeckPosition = position.xz / ${TILE.toFixed(8)};
+      vDeckTop = normal.y;
+      vDeckLinks = ${links ? 'pathLinks' : 'capPathLinks'};
+    `);
+    shader.fragmentShader = varyings + `
+      float deckRail(vec2 p, float offset, float left, float right) {
+        return length(vec2(max(0.0, max(left - p.x, p.x - right)), p.y - offset));
+      }
+      float deckCorner(vec2 p, vec2 direction, float rail) {
+        p *= direction;
+        return min(deckRail(p, rail, rail, 0.54), deckRail(p.yx, rail, rail, 0.54));
+      }
+    ` + shader.fragmentShader;
+    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
+      #include <color_fragment>
+      vec3 deckLight = vec3(0.0);
+      if (vDeckTop > 0.5) {
+        vec2 p = vDeckPosition;
+        const float rail = 0.406;
+        vec4 reach = mix(vec4(rail), vec4(0.54), vDeckLinks);
+        float d = 1.0;
+        if (vDeckLinks.x < 0.5) d = min(d, deckRail(p, -rail, -reach.z, reach.w));
+        if (vDeckLinks.y < 0.5) d = min(d, deckRail(p,  rail, -reach.z, reach.w));
+        if (vDeckLinks.z < 0.5) d = min(d, deckRail(p.yx, -rail, -reach.x, reach.y));
+        if (vDeckLinks.w < 0.5) d = min(d, deckRail(p.yx,  rail, -reach.x, reach.y));
+        if (vDeckLinks.x * vDeckLinks.z > 0.5) d = min(d, deckCorner(p, vec2(-1.0, -1.0), rail));
+        if (vDeckLinks.x * vDeckLinks.w > 0.5) d = min(d, deckCorner(p, vec2( 1.0, -1.0), rail));
+        if (vDeckLinks.y * vDeckLinks.z > 0.5) d = min(d, deckCorner(p, vec2(-1.0,  1.0), rail));
+        if (vDeckLinks.y * vDeckLinks.w > 0.5) d = min(d, deckCorner(p, vec2( 1.0,  1.0), rail));
+
+        vec2 edge = abs(p);
+        float seam = smoothstep(0.477, 0.492, max(edge.x, edge.y));
+        float brush = 0.92 + 0.075 * sin(p.x * 18.0 + p.y * 4.0) + 0.028 * sin(p.y * 181.0);
+        float rivet = 1.0 - smoothstep(0.008, 0.018, length(edge - vec2(0.337)));
+        float channel = 1.0 - smoothstep(0.024, 0.038, d);
+        diffuseColor.rgb *= mix(brush + 0.36 * rivet, 0.31, max(channel, seam * 0.82));
+
+        float halo = 1.0 - smoothstep(0.009, 0.061, d);
+        float strip = 1.0 - smoothstep(0.010, 0.021, d);
+        deckLight = vec3(0.045, 0.52, 0.88) * halo * 0.38 + vec3(0.27, 0.91, 1.0) * strip;
+      }
+    `);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>',
+      '#include <emissivemap_fragment>\ntotalEmissiveRadiance += deckLight;');
+  }
+
+  const pathDeckMaterials = new Map();
+  function pathDeckMaterial({ n = false, s = false, w = false, e = false }) {
+    const mask = +n + 2 * s + 4 * w + 8 * e;
+    if (!pathDeckMaterials.has(mask)) {
+      const mat = M.path.clone();
+      const links = new THREE.Vector4(+n, +s, +w, +e);
+      mat.userData.pathDeck = true;
+      mat.onBeforeCompile = shader => applyPathDeckShader(shader, links);
+      mat.customProgramCacheKey = () => 'path-deck';
+      pathDeckMaterials.set(mask, mat);
+    }
+    return pathDeckMaterials.get(mask);
+  }
+
   function terrainRiseForLevel(level) {
-    return Math.max(0, (Math.min(MAX_TERRAIN_FLOORS, level || 1) - 1) * 0.20);
+    return (Math.min(MAX_TERRAIN_FLOORS, level ?? 1) - 1) * 0.20;
   }
 
   function terrainLevelForCell(cell) {
     if (!cell) return 1;
-    if (cell.terrainFloors !== undefined) return cell.terrainFloors || 1;
+    if (cell.terrainFloors !== undefined) return cell.terrainFloors ?? 1;
     return cell.kind ? 1 : (cell.floors || 1);
+  }
+
+  function terrainLevelFromSave(floors, appearance) {
+    const depth = appearance?.terrainDepth;
+    return floors === 1 && Number.isInteger(depth) && depth >= 1 && depth <= 1 - MIN_HOME_TERRAIN_LEVEL
+      ? floors - depth : floors;
   }
 
   function tileLevelForCell(cell) {
@@ -8419,7 +8522,7 @@
       : ((terrain === 'path' || terrain === 'water' || terrain === 'dirt') ? 8 : 6);
   }
 
-  function addVoxelTerrainTop(g, terrain, x, z, rise, topSize, topHeight, pathN, terrainN, hiddenSides) {
+  function addVoxelTerrainTop(g, terrain, x, z, rise, topSize, topHeight, terrainN, hiddenSides) {
     const mats = terrainVoxelMaterials(terrain);
     const cells = terrainVoxelCellCount(terrain);
     const cellSize = topSize / cells;
@@ -8448,15 +8551,9 @@
           (atS && terrainN.s && terrainN.s !== terrain) ||
           (atW && terrainN.w && terrainN.w !== terrain) ||
           (atE && terrainN.e && terrainN.e !== terrain);
-        const pathEdge =
-          terrain === 'path' &&
-          ((atN && !pathN.n) || (atS && !pathN.s) || (atW && !pathN.w) || (atE && !pathN.e));
-        const waterEdge = terrain === 'water' && edgeToDifferentTerrain;
-        const r = cellRand(x * cells + ix, z * cells + iz, terrain === 'path' ? 91 : 53);
+        const r = cellRand(x * cells + ix, z * cells + iz, 53);
         let mat = mats.base;
-        if (pathEdge || waterEdge) {
-          mat = mats.edge;
-        } else if (edgeToDifferentTerrain && terrain !== 'path') {
+        if (edgeToDifferentTerrain) {
           mat = mats.edge;
         } else if (r > 0.86) {
           mat = mats.hi;
@@ -8534,7 +8631,7 @@
         for (let j = 0; j < verticalCells; j++) {
           const px = alongX ? -half + cellSize * (i + 0.5) : (dir === 'w' ? -half : half);
           const pz = alongX ? (dir === 'n' ? -half : half) : -half + cellSize * (i + 0.5);
-          const py = -DIRT_H + panelH * 0.5 + (riserHeight / verticalCells) * j;
+          const py = rise - riserHeight + panelH * 0.5 + (riserHeight / verticalCells) * j;
           queuePanel(geo, pickMat(i, j, dir), px, py, pz);
         }
       }
@@ -8562,7 +8659,8 @@
 
   function serializeCell(x, z, c) {
     const f = c.floors || 1;
-    const tf = terrainLevelForCell(c);
+    const level = terrainLevelForCell(c);
+    const tf = Math.max(1, level);
     const bt = normalizeBuildingType(c.buildingType);
     const fs = c.fenceSide || null;
     const extras = (c.extras && c.extras.length) ? c.extras.map(e => ({ k: e.kind, s: e.fenceSide || null, f: e.floors || 1 })) : null;
@@ -8570,7 +8668,8 @@
     const ox = c.offsetX || 0;
     const oz = c.offsetZ || 0;
     const hasTransform = ry || ox || oz;
-    const appearance = normalizeAppearance(c.appearance);
+    // Keep below-surface depth in the v4 cell's optional visual metadata.
+    const appearance = level < 1 ? { ...normalizeAppearance(c.appearance), terrainDepth: 1 - level } : normalizeAppearance(c.appearance);
     if (c.terrain !== BASE_TERRAIN || c.kind || f !== 1 || tf !== 1 || bt || fs || extras || hasTransform || appearance || c.sceneryRubble) {
       const out = [x, z, c.terrain, c.kind, f, bt, tf, fs];
       // Always push extras (or null) before the transform / appearance so
@@ -8628,7 +8727,6 @@
   function makeTile(terrain, neighbors, x = 0, z = 0, level = 1, opts = {}) {
     const g = new THREE.Group();
     g.userData = { kind: 'tile', terrain, raisedTerrain: level > 1 };
-    const pathN = (neighbors && neighbors.path) || { n: false, s: false, e: false, w: false };
     const terrainN = (neighbors && neighbors.terrain) || { n: null, s: null, e: null, w: null };
     // Riser side-culling. A side faces a same-or-higher-level neighbour →
     // hidden by that neighbour's own riser, drop it. `levels.<dir>` is
@@ -8677,31 +8775,33 @@
       }
 
       const riserMat = terrainRiserMaterial(terrain);
+      const riserHeight = Math.max(TOP_H, DIRT_H + rise);
+      const riserBottom = rise - riserHeight;
       if (renderVoxelTerrain) {
-        addVoxelTerrainRiser(g, terrain, x, z, rise, riserSize, DIRT_H + rise, {
+        addVoxelTerrainRiser(g, terrain, x, z, rise, riserSize, riserHeight, {
           e: skipE,
           w: skipW,
           s: skipS,
           n: skipN,
         });
         const bottom = new THREE.Mesh(getOpenBoxGeometry(riserSize, 0.012, riserSize, false, true, true, true, true, true), riserMat);
-        bottom.position.y = -DIRT_H - 0.006;
+        bottom.position.y = riserBottom - 0.006;
         bottom.userData.noShadow = true;
         g.add(bottom);
       } else {
-        const riserGeo = getOpenBoxGeometry(riserSize, DIRT_H + rise, riserSize, true, true, skipE, skipW, skipS, skipN);
+        const riserGeo = getOpenBoxGeometry(riserSize, riserHeight, riserSize, true, true, skipE, skipW, skipS, skipN);
         const riser = new THREE.Mesh(riserGeo, riserMat);
         riser.userData.opaqueAtFullOpacity = true;
-        riser.position.y = -DIRT_H + (DIRT_H + rise) * 0.5;
+        riser.position.y = riserBottom + riserHeight * 0.5;
         g.add(riser);
         const bottom = new THREE.Mesh(getOpenBoxGeometry(riserSize, 0.012, riserSize, false, true, true, true, true, true), riserMat);
-        bottom.position.y = -DIRT_H - 0.006;
+        bottom.position.y = riserBottom - 0.006;
         bottom.userData.noShadow = true;
         g.add(bottom);
       }
 
       let topMat = M.grass;
-      if (terrain === 'path')  topMat = M.path;
+      if (terrain === 'path')  topMat = pathDeckMaterial(neighbors?.path || {});
       if (terrain === 'water') topMat = M.water;
       if (terrain === 'dirt')  topMat = M.dirtRich;
       if (terrain === 'stone') topMat = M.stone;
@@ -8714,8 +8814,8 @@
       // still read as full panels aligned to the board grid.
       const seamOverlap = 0.006;
       const topHeight = TOP_H + seamOverlap;
-      if (renderVoxelTerrain) {
-        addVoxelTerrainTop(g, terrain, x, z, rise - seamOverlap * 0.5, topSize, topHeight, pathN, terrainN, {
+      if (renderVoxelTerrain && terrain !== 'path') {
+        addVoxelTerrainTop(g, terrain, x, z, rise - seamOverlap * 0.5, topSize, topHeight, terrainN, {
           e: skipE,
           w: skipW,
           s: skipS,
@@ -8730,7 +8830,7 @@
         // Add a tiny bevel-like highlight only on the exposed outer cap edges.
         // This recreates the old softened slab edge/corner read without putting
         // diagonal bevel triangles across every tile top.
-        const bevelMat = terrain === 'grass' ? M.grassHi : topMat;
+        const bevelMat = terrain === 'grass' ? M.grassHi : terrain === 'path' ? M.pathTrim : topMat;
         const bw = 0.045;
         const bh = 0.020;
         const bevelY = topY + 0.002;
@@ -12790,6 +12890,7 @@
   // objects at startup.
 
   const MAX_FLOORS = 8;
+  const MIN_HOME_TERRAIN_LEVEL = -2;
   let MAX_TERRAIN_FLOORS = 64;
   let activeEnvironment = 'LUNAR';
   let activeTerrainSeed = 'battlebros';
@@ -20111,8 +20212,13 @@ stone(torso, [0.39, 0.33, 0.44], 'greaterCrookedCollar', [0.17, 3.47, 0.05], mat
 
   // Visual-only crew: a fixed instance pool, updated by the existing render loop.
   const astronautCapacity = 48;
+  const astronautPathSpeed = .46;
+  const astronautJumpApproach = .28;
+  const astronautMaxJumpLevels = 15;
   let astronautParts = null;
   let astronautClock = 0;
+  let astronautPathWalkers = null;
+  let astronautPathPopulation = 0;
   const astronautPose = new THREE.Object3D();
   const astronautPartPose = new THREE.Object3D();
   const astronautMatrix = new THREE.Matrix4();
@@ -20146,24 +20252,27 @@ stone(torso, [0.39, 0.33, 0.44], 'greaterCrookedCollar', [0.17, 3.47, 0.05], mat
     });
   }
 
-  function drawAstronaut(index, x, z, height, angle, phase, walking, working, appear, doorwayY = null) {
+  function drawAstronaut(index, x, z, height, angle, phase, walking, working, appear, groundY = null, jumpPose = 0) {
     const cell = vehicleCellFromWorld(x, z);
-    if (!cell.inside || (doorwayY === null && !isVehicleTraversableCell(cell.cellX, cell.cellZ))
+    if (!cell.inside || (groundY === null && !isVehicleTraversableCell(cell.cellX, cell.cellZ))
       || !isCellInHomeRenderWindow(cell.cellX, cell.cellZ)) return index;
     if (!astronautParts) initAstronautParts();
     const stride = walking ? Math.sin(phase * 14) : 0;
-    astronautPose.position.set(x, (doorwayY === null ? vehicleRoadHeightAtCell(cell.cellX, cell.cellZ) : doorwayY)
+    astronautPose.position.set(x, (groundY === null ? vehicleRoadHeightAtCell(cell.cellX, cell.cellZ) : groundY)
       + Math.abs(stride) * height * .035, z);
-    astronautPose.rotation.set(working ? .12 + Math.sin(phase * 3) * .08 : 0, angle, 0);
+    astronautPose.rotation.set(working ? .12 + Math.sin(phase * 3) * .08 : jumpPose * .12, angle, 0);
     astronautPose.scale.setScalar(height * appear);
     astronautPose.updateMatrix();
     astronautParts.forEach((part, i) => {
       astronautPartPose.position.set(part.x, part.y, part.z);
       astronautPartPose.rotation.set(0, 0, 0);
-      if (i >= 6) astronautPartPose.rotation.x = stride * (i === 6 ? .55 : -.55);
+      if (i >= 6) {
+        astronautPartPose.rotation.x = stride * (i === 6 ? .55 : -.55) - jumpPose * .65;
+        astronautPartPose.position.y += jumpPose * .11;
+      }
       if (i === 4 || i === 5) {
         astronautPartPose.rotation.x = working ? -1 + Math.sin(phase * 7 + i) * .25
-          : stride * (i === 4 ? -.5 : .5);
+          : stride * (i === 4 ? -.5 : .5) - jumpPose * .85;
         if (working) astronautPartPose.position.z += .10;
       }
       astronautPartPose.scale.set(part.w, part.h, part.d);
@@ -20174,10 +20283,123 @@ stone(torso, [0.39, 0.33, 0.44], 'greaterCrookedCollar', [0.17, 3.47, 0.05], mat
     return index + 1;
   }
 
+  function buildAstronautPathWalkers(population) {
+    const nodes = new Map();
+    for (const { x, z } of collectCrowdPathCells()) {
+      const cell = getWorldCell(x, z);
+      if (cell.terrain !== 'path' || trainingFacilityOccupiesCell(x, z)) continue;
+      const pos = tilePos(x, z);
+      const level = tileLevelForCell(cell);
+      nodes.set(x + ',' + z, { x, z, pos, level, y: vehicleRoadHeightAtCell(x, z), neighbors: [], next: 0 });
+    }
+    const offsets = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+    for (const node of nodes.values()) {
+      for (const [dx, dz] of offsets) {
+        const next = nodes.get((node.x + dx) + ',' + (node.z + dz));
+        if (next && Math.abs(next.level - node.level) <= astronautMaxJumpLevels) node.neighbors.push(next);
+      }
+    }
+
+    const components = [];
+    const seen = new Set();
+    for (const node of nodes.values()) {
+      if (seen.has(node) || !node.neighbors.length) continue;
+      const cells = [node];
+      seen.add(node);
+      for (let i = 0; i < cells.length; i++) {
+        for (const next of cells[i].neighbors) {
+          if (seen.has(next)) continue;
+          seen.add(next);
+          cells.push(next);
+        }
+      }
+      const end = cells.findIndex(cell => cell.neighbors.length === 1);
+      if (end > 0) [cells[0], cells[end]] = [cells[end], cells[0]];
+      components.push({ cells, walkers: Math.ceil(cells.length / 7) });
+    }
+
+    // Give each connected route a walker before adding more to longer paths.
+    const walkers = [];
+    for (let i = 0; walkers.length < population; i++) {
+      const before = walkers.length;
+      for (const { cells, walkers: desired } of components) {
+        if (i >= desired) continue;
+        const from = cells[Math.floor(i * cells.length / desired)];
+        walkers.push({ from, to: from.neighbors[0], elapsed: 0, stride: 0 });
+        if (walkers.length === population) break;
+      }
+      if (before === walkers.length) break;
+    }
+    return walkers;
+  }
+
+  function astronautJumpDuration(from, to) {
+    const rise = Math.abs(to.y - from.y);
+    return rise > .201 ? .65 + .85 * Math.sqrt(rise) : 0;
+  }
+
+  function tickAstronautPathWalkers(count, dt) {
+    if (!crowdCount || explorationActive) return count;
+    const population = Math.min(crowdCount, 16);
+    if (!astronautPathWalkers || astronautPathPopulation !== population) {
+      astronautPathWalkers = buildAstronautPathWalkers(population);
+      astronautPathPopulation = population;
+    }
+    const elapsed = crowdPaused ? 0 : Math.min(dt, .1) * crowdSpeedMul;
+    const approachTime = astronautJumpApproach / astronautPathSpeed;
+    const height = vehicleVisualScaleForGrid() * .48;
+    for (const walker of astronautPathWalkers) {
+      let { from, to } = walker;
+      let jumpDuration = astronautJumpDuration(from, to);
+      const duration = jumpDuration ? 2 * approachTime + jumpDuration : 1 / astronautPathSpeed;
+      walker.elapsed += elapsed;
+      walker.stride += elapsed * astronautPathSpeed * 2;
+      if (walker.elapsed >= duration) {
+        let next = to.neighbors[to.next++ % to.neighbors.length];
+        if (next === from && to.neighbors.length > 1) next = to.neighbors[to.next++ % to.neighbors.length];
+        from = to;
+        to = next;
+        walker.from = from;
+        walker.to = to;
+        walker.elapsed -= duration;
+        jumpDuration = astronautJumpDuration(from, to);
+      }
+      if (fp.active || count >= astronautCapacity) continue;
+      const time = walker.elapsed;
+      let progress = time * astronautPathSpeed;
+      let y;
+      let jumpPose = 0;
+      if (jumpDuration) {
+        const flight = THREE.MathUtils.clamp((time - approachTime) / jumpDuration, 0, 1);
+        const walkTime = Math.min(time, approachTime) + Math.max(0, time - approachTime - jumpDuration);
+        progress = walkTime * astronautPathSpeed + flight * (1 - 2 * astronautJumpApproach);
+        // Rise before crossing the high edge and clear it before descending.
+        const apexTime = to.y > from.y ? .25 : .75;
+        const rising = flight < apexTime;
+        const endHeight = rising ? from.y : to.y;
+        const apex = Math.max(from.y, to.y) + .18;
+        const distanceFromApex = (flight - apexTime) / (rising ? apexTime : 1 - apexTime);
+        y = apex - (apex - endHeight) * distanceFromApex ** 2;
+        if (flight > 0 && flight < 1) jumpPose = Math.sin(Math.PI * flight);
+      } else {
+        const stepStart = to.y > from.y ? .32 : .5;
+        const step = THREE.MathUtils.smoothstep(progress, stepStart, stepStart + .18);
+        y = THREE.MathUtils.lerp(from.y, to.y, step);
+      }
+      const dx = to.pos.x - from.pos.x;
+      const dz = to.pos.z - from.pos.z;
+      count = drawAstronaut(count, from.pos.x + dx * progress, from.pos.z + dz * progress,
+        height, Math.atan2(dx, dz), walker.stride, crowdSpeedMul > 0 && !jumpPose, false, 1, y, jumpPose);
+    }
+    return count;
+  }
+
   function tickAstronauts(dt) {
     if (!crowdPaused) astronautClock += Math.min(dt, .1);
     let count = 0;
-    if (crowdCount > 0 && activityVehiclesAllowed()) {
+    const activityAllowed = crowdCount > 0 && activityVehiclesAllowed();
+    if (activityAllowed) count = tickAstronautPathWalkers(count, dt);
+    if (activityAllowed && !fp.active) {
       for (const state of vehicleFleet.values()) {
         if (!isActivityVehicle(state) || !(state.activityDwellRemaining > 0)
           || Math.abs(state.speed) > .08 || state.path.length) continue;
@@ -20204,7 +20426,7 @@ stone(torso, [0.39, 0.33, 0.44], 'greaterCrookedCollar', [0.17, 3.47, 0.05], mat
       if (!door) continue;
       setBuildingDoorOpen(door, 0);
       // Keep doors closed while their ambient crew are hidden in walk mode.
-      if (fp.active || count >= astronautCapacity || crowdCount <= 0 || !activityVehiclesAllowed()) continue;
+      if (fp.active || count >= astronautCapacity || !activityAllowed) continue;
       const { gx, gz } = building.userData;
       if (!Number.isInteger(gx) || !Number.isInteger(gz) || !building.visible
         || building.position.y > building.userData.baseY + .05
@@ -20293,6 +20515,7 @@ stone(torso, [0.39, 0.33, 0.44], 'greaterCrookedCollar', [0.17, 3.47, 0.05], mat
   function applyCrowdSettings({ reseed = false } = {}) {
     persistCrowdSettings();
     disableCrowdLayer();
+    if (reseed) astronautPathWalkers = null;
     syncActivityVehicles({ reseed });
   }
 
@@ -20479,7 +20702,7 @@ stone(torso, [0.39, 0.33, 0.44], 'greaterCrookedCollar', [0.17, 3.47, 0.05], mat
     if (x < 0 || x >= GRID || z < 0 || z >= GRID) return false;
     const cell = getWorldCell(x, z);
     if (cell.kind === 'bridge') return true;
-    return cell.terrain === 'path' && !cell.kind;
+    return cell.terrain === 'path' && (!cell.kind || cell.kind === 'fence');
   }
 
   function collectCrowdPathCells() {
@@ -20862,7 +21085,7 @@ stone(torso, [0.39, 0.33, 0.44], 'greaterCrookedCollar', [0.17, 3.47, 0.05], mat
     const terrain = (src && src.terrain) || BASE_TERRAIN;
     const cell = {
       terrain,
-      terrainFloors: terrain === 'water' ? 1 : ((src && src.terrainFloors) || 1),
+      terrainFloors: terrain === 'water' ? Math.min(1, src?.terrainFloors ?? 1) : (src?.terrainFloors ?? 1),
       kind,
       floors: clampFloorsForKind(kind, (src && src.floors) || 1),
       buildingType: normalizeBuildingType(src && src.buildingType),
@@ -20888,6 +21111,7 @@ stone(torso, [0.39, 0.33, 0.44], 'greaterCrookedCollar', [0.17, 3.47, 0.05], mat
   }
 
   function resetHomeWorldIntent() {
+    astronautPathWalkers = null;
     for (const xKey of Object.keys(world)) {
       const x = parseInt(xKey, 10);
       if (!Number.isFinite(x) || x < 0 || x >= GRID) continue;
@@ -20922,8 +21146,9 @@ stone(torso, [0.39, 0.33, 0.44], 'greaterCrookedCollar', [0.17, 3.47, 0.05], mat
     dropAnims.length = 0;
   }
 
-  function getWorldCell(x, z) {
-    return (world[x] && world[x][z]) ? world[x][z] : defaultCell();
+  const sharedDefaultTerrainCell = Object.freeze(defaultCell());
+  function getWorldCell(x, z, stableDefault = false) {
+    return world[x]?.[z] ?? (stableDefault ? sharedDefaultTerrainCell : defaultCell());
   }
 
   function ensureWorldCell(x, z) {
@@ -23343,6 +23568,10 @@ function neighborStarVector(edge, index) {
     const hit = fadeMatCache.get(key);
     if (hit) return hit;
     const mat = baseMat.clone();
+    if (baseMat.userData.pathDeck) {
+      mat.onBeforeCompile = baseMat.onBeforeCompile;
+      mat.customProgramCacheKey = baseMat.customProgramCacheKey;
+    }
     if (grayscale) desaturateMaterial(mat);
     const baseOp = baseMat.opacity === undefined ? 1 : baseMat.opacity;
     const factor = bucket / FADE_BUCKETS;
@@ -23721,10 +23950,10 @@ function neighborStarVector(edge, index) {
   function _writeCheapGhostTerrainInstance(b, idx, worldX, worldZ, rise) {
     const DUMMY = new THREE.Object3D();
     // Dirt column: scale Y to account for elevation so the column reaches y=rise.
-    const dirtHeight = DIRT_H + rise;
+    const dirtHeight = Math.max(TOP_H, DIRT_H + rise);
     const sy = dirtHeight / DIRT_H;
     DUMMY.scale.set(1, sy, 1);
-    DUMMY.position.set(worldX, -DIRT_H, worldZ);
+    DUMMY.position.set(worldX, rise - dirtHeight, worldZ);
     DUMMY.updateMatrix();
     b.dirtMesh.setMatrixAt(idx, DUMMY.matrix);
 
@@ -23884,11 +24113,11 @@ function neighborStarVector(edge, index) {
       mat.color.r / Math.max(palette.base.color.r, 0.001),
       mat.color.g / Math.max(palette.base.color.g, 0.001),
       mat.color.b / Math.max(palette.base.color.b, 0.001));
-    const pattern = {
+    const pattern = terrain === 'path' ? null : {
       capPatternEnabled: { value: renderVoxelTerrain ? 1 : 0 },
       capPatternCells: { value: terrainVoxelCellCount(terrain) },
       capPatternSize: { value: TILE * (['grass','path','water'].includes(terrain) ? 1.04 : 0.98) },
-      capPatternSalt: { value: terrain === 'path' ? 91 : 53 },
+      capPatternSalt: { value: 53 },
       capPatternScuffs: { value: terrain === 'water' ? 0 : 1 },
       capPatternHi: { value: ratio(palette.hi) },
       capPatternLow: { value: ratio(palette.low) },
@@ -23896,10 +24125,14 @@ function neighborStarVector(edge, index) {
     };
     material.userData.capPattern = pattern;
     material.onBeforeCompile = shader => {
-      Object.assign(shader.uniforms, pattern);
       shader.vertexShader = 'attribute vec4 capRequiredEdges;\nattribute vec4 capExposedEdges;\nvarying vec3 vCapLocal;\nvarying vec2 vCapCell;\nvarying float vCapTop;\n' + shader.vertexShader;
       shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>',
         '#include <begin_vertex>\nvCapLocal = position;\nvCapTop = normal.y;\nvCapCell = floor(instanceMatrix[3].xz / ' + TILE.toFixed(8) + ' + vec2(' + (GRID / 2).toFixed(8) + '));\nfloat capVisible = 1.0 - step(0.5, dot(capRequiredEdges, vec4(1.0) - capExposedEdges));\ntransformed *= capVisible;');
+      if (!pattern) {
+        applyPathDeckShader(shader);
+        return;
+      }
+      Object.assign(shader.uniforms, pattern);
       shader.fragmentShader = `
         varying vec3 vCapLocal;
         varying vec2 vCapCell;
@@ -23925,7 +24158,7 @@ function neighborStarVector(edge, index) {
       shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>',
         '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= capPatternTint;');
     };
-    material.customProgramCacheKey = () => 'instanced-terrain-cap-pattern-v2-' + GRID;
+    material.customProgramCacheKey = () => 'instanced-terrain-cap-v3-' + GRID + (pattern ? '-voxel' : '-path');
     return material;
   }
   function updateHomeCapEdges(b, idx, x, z) {
@@ -23939,6 +24172,11 @@ function neighborStarVector(edge, index) {
       || tileLevelForCell(getWorldCell(x+dx,z+dz)) < level ? 1 : 0;
     b.capEdges.setXYZW(idx,visible(0,-1),visible(0,1),visible(-1,0),visible(1,0));
     b.capEdges.needsUpdate = true;
+    if (b.pathLinks) {
+      const { n, s, w, e } = getPathNeighbors(x, z);
+      b.pathLinks.setXYZW(idx, +n, +s, +w, +e);
+      b.pathLinks.needsUpdate = true;
+    }
   }
 
   function ensureHomeTileGeoms() {
@@ -23971,6 +24209,8 @@ function neighborStarVector(edge, index) {
     const capGeometry = makeInstancedTerrainCapGeometry(terrain);
     const capEdges = new THREE.InstancedBufferAttribute(new Float32Array(homeTileCapacity * 4), 4);
     capGeometry.setAttribute('capExposedEdges', capEdges);
+    const pathLinks = terrain === 'path' ? new THREE.InstancedBufferAttribute(new Float32Array(homeTileCapacity * 4), 4) : null;
+    if (pathLinks) capGeometry.setAttribute('capPathLinks', pathLinks);
     const topMesh = new THREE.InstancedMesh(capGeometry, makeInstancedTerrainCapMaterial(topMat, terrain), homeTileCapacity);
 
     for (const m of [dirtMesh, topMesh]) {
@@ -23991,6 +24231,7 @@ function neighborStarVector(edge, index) {
       dirtMesh,
       topMesh,
       capEdges,
+      pathLinks,
       slots: new Map(), // 'x,z' → idx
       keyAt: dirtMesh.userData.keyAt,
       count: 0
@@ -24001,11 +24242,11 @@ function neighborStarVector(edge, index) {
 
   function _writeHomeTileInstance(b, idx, posX, posZ, rise) {
     const DUMMY = new THREE.Object3D();
-    const dirtHeight = DIRT_H + rise;
+    const dirtHeight = Math.max(TOP_H, DIRT_H + rise);
     const sy = dirtHeight / DIRT_H;
 
     DUMMY.scale.set(1, sy, 1);
-    DUMMY.position.set(posX, BUILDABLE_LAND_Y_OFFSET - DIRT_H, posZ);
+    DUMMY.position.set(posX, BUILDABLE_LAND_Y_OFFSET + rise - dirtHeight, posZ);
     DUMMY.updateMatrix();
     b.dirtMesh.setMatrixAt(idx, DUMMY.matrix);
 
@@ -24068,6 +24309,10 @@ function neighborStarVector(edge, index) {
       b.topMesh.setMatrixAt(idx, TMP);
       b.capEdges.setXYZW(idx, b.capEdges.getX(lastIdx), b.capEdges.getY(lastIdx), b.capEdges.getZ(lastIdx), b.capEdges.getW(lastIdx));
       b.capEdges.needsUpdate = true;
+      if (b.pathLinks) {
+        b.pathLinks.copyAt(idx, b.pathLinks, lastIdx);
+        b.pathLinks.needsUpdate = true;
+      }
       const movedKey = b.keyAt[lastIdx];
       b.keyAt[idx] = movedKey;
       b.slots.set(movedKey, idx);
@@ -24157,9 +24402,9 @@ function neighborStarVector(edge, index) {
     if (terrain === 'sand')  mat = M.sand;
     if (terrain === 'snow')  mat = M.snow;
 
-    const height = DIRT_H + rise + TOP_H;
+    const height = Math.max(TOP_H, DIRT_H + rise) + TOP_H;
     const slab = new THREE.Mesh(getBoxGeometry(TILE * 1.04, height, TILE * 1.04), mat);
-    slab.position.y = -DIRT_H + height * 0.5;
+    slab.position.y = topY - height * 0.5;
 
     slab.userData = {
       kind: 'ghostTile',
@@ -25146,12 +25391,12 @@ function neighborStarVector(edge, index) {
     }
 
     const cell = getWorldCell(x, z);
+    const insideHome = !isOutsideHomeGrid(x, z);
     const neighbors = {
-      path: getPathNeighbors(x, z),
+      path: !insideHome && cell.terrain === 'path' ? getPathNeighbors(x, z) : null,
       terrain: getTerrainNeighbors(x, z),
       levels: getLevelNeighbors(x, z),
     };
-    const insideHome = !isOutsideHomeGrid(x, z);
     const useBatchedTerrain = insideHome;
     const tile = makeTile(cell.terrain, neighbors, x, z, tileLevelForCell(cell), {
       showBorder: true,
@@ -25162,7 +25407,7 @@ function neighborStarVector(edge, index) {
       if (homeTileCapacity !== GRID * GRID) initHomeTileInstancing(GRID);
       const instancePos = tilePos(x, z);
       const shadeRoll = cellRand(x, z, 4107);
-      let shadeVariant = cell.terrain === 'snow'
+      const shadeVariant = cell.terrain === 'path' ? 0 : cell.terrain === 'snow'
         ? terrainSnowShadeVariant(shadeRoll, tileLevelForCell(cell))
         : shadeRoll < 0.18 ? 1 : (shadeRoll > 0.82 ? 2 : 0);
       setHomeTileInstance(x, z, cell.terrain, instancePos.x, instancePos.z, terrainRiseAt(x, z), shadeVariant);
@@ -25395,23 +25640,14 @@ function neighborStarVector(edge, index) {
     if (trainingFacilityOccupiesCell(x, z) || stargateOccupiesCell(x, z)) return false;
     if (!world[x] || !world[x][z]) return;
     const cell = world[x][z];
-    if (!cell.extras) cell.extras = [];
+    const extras=(cell.extras||[]).slice();
     const prevBorderState = borderOverlayState(cell, x, z);
-    // De-dupe identical fence sides; level them up instead.
-    if (extra.kind === 'fence') {
-      const side = normalizeFenceSide(extra.fenceSide);
-      const existingIdx = cell.extras.findIndex(e => e.kind === 'fence' && normalizeFenceSide(e.fenceSide) === side);
-      if (existingIdx >= 0) {
-        cell.extras[existingIdx].floors = Math.min((cell.extras[existingIdx].floors || 1) + 1, MAX_FLOORS);
-        // Animate just the one that changed — existing siblings stay put.
-        renderCellExtras(x, z, { animateFrom: existingIdx });
-        refreshVehiclesForWorldObstacleChange(x, z);
-        saveState();
-        return;
-      }
-    }
-    const newIdx = cell.extras.length;
-    cell.extras.push(Object.assign({ floors: 1 }, extra));
+    const existingIdx=extra.kind==='fence'?extras.findIndex(e=>e.kind==='fence'&&normalizeFenceSide(e.fenceSide)===normalizeFenceSide(extra.fenceSide)):-1;
+    const newIdx=existingIdx>=0?existingIdx:extras.length;
+    if(existingIdx>=0)extras[newIdx]={...extras[newIdx],floors:Math.min((extras[newIdx].floors||1)+1,MAX_FLOORS)};
+    else extras.push({floors:1,...extra});
+    if(typeof window!=='undefined'&&window.battleBrosPriceHomeEdits?.([[serializeCell(x,z,cell),serializeCell(x,z,{...cell,extras})]])===false)return false;
+    cell.extras=extras;
     if (prevBorderState !== borderOverlayState(cell, x, z)) renderCellTile(x, z, { animate: false });
     // Animate only the newly-added entry; everything before it
     // re-mounts at its resting position without a drop.
@@ -25423,7 +25659,9 @@ function neighborStarVector(edge, index) {
   function popCellExtra(x, z) {
     if (!world[x] || !world[x][z] || !world[x][z].extras || !world[x][z].extras.length) return false;
     const prevBorderState = borderOverlayState(world[x][z], x, z);
-    world[x][z].extras.pop();
+    const cell=world[x][z],extras=cell.extras.slice(0,-1);
+    if(typeof window!=='undefined')window.battleBrosPriceHomeEdits?.([[serializeCell(x,z,cell),serializeCell(x,z,{...cell,extras})]]);
+    cell.extras=extras;
     if (prevBorderState !== borderOverlayState(world[x][z], x, z)) renderCellTile(x, z, { animate: false });
     renderCellExtras(x, z); // no animation — surviving extras stay put
     refreshVehiclesForWorldObstacleChange(x, z);
@@ -27735,7 +27973,9 @@ function neighborStarVector(edge, index) {
     const requestedFloors = (floors !== undefined) ? floors
                           : (kindChanged ? 1 : (prev.floors || 1));
     const requestedTerrainFloors = (terrainFloors !== undefined) ? terrainFloors : terrainLevelForCell(prev);
-    const newTerrainFloors = Math.max(1, Math.min(MAX_TERRAIN_FLOORS, Math.round(Number(requestedTerrainFloors)) || 1));
+    const roundedTerrainFloors = Math.round(Number(requestedTerrainFloors ?? 1));
+    const newTerrainFloors = Math.max(MIN_HOME_TERRAIN_LEVEL, Math.min(MAX_TERRAIN_FLOORS,
+      Number.isNaN(roundedTerrainFloors) ? 1 : roundedTerrainFloors));
     const terrainFloorsChanged = terrainLevelForCell(prev) !== newTerrainFloors;
     // buildingType: when caller passes undefined, preserve previous unless the
     // kind is changing (a fresh kind clears any old building-type override).
@@ -27790,7 +28030,15 @@ function neighborStarVector(edge, index) {
       console.warn('Blocked direct setCell resource mutation at ' + x + ',' + z + '. Use applyCatalogCellMutation().');
       return false;
     }
+    if (!suppressSave && setCellMutationAuthority !== 'restore' && typeof window!=='undefined' &&
+        window.battleBrosPriceHomeEdits?.([[serializeCell(x,z,prev),serializeCell(x,z,nextCellIntent)]])===false)return false;
     world[x][z] = nextCellIntent;
+    if(!suppressSave && setCellMutationAuthority!=='restore' && !nextKind && (terrainChanged||terrainFloorsChanged)){
+      globalThis.window?.battleBrosHatchHome?.recordTerrain(x,z);
+    }
+    if ((terrainChanged || kindChanged || terrainFloorsChanged) && (prev.terrain === 'path' || nextTerrain === 'path')) {
+      astronautPathWalkers = null;
+    }
     if (userEdited) world[x][z].userEdited = true;
     const borderStateChanged = prevBorderState !== borderOverlayState(world[x][z], x, z);
     const vehicleDrivableChanged = prevVehicleDrivable !== isVehicleDrivableCell(world[x][z]);
@@ -28614,7 +28862,7 @@ function neighborStarVector(edge, index) {
   const TOOLS = [
     { id: 'select', label: 'Select', select: true, color: '#c8b06f', shortcut: 'v', group: 'tools' },
     { id: 'grass',  label: 'Grass',  terrain: 'grass', color: '#9ec74b', shortcut: '1', group: 'plants' },
-    { id: 'path',   label: 'Path',   terrain: 'path',  color: '#e8d5a8', shortcut: '2', group: 'terrain' },
+    { id: 'path',   label: 'Path',   terrain: 'path',  color: '#8798ae', shortcut: '2', group: 'terrain' },
     { id: 'dirt',   label: 'Dirt',   terrain: 'dirt',  color: '#62473d', shortcut: '3', group: 'plants' },
     { id: 'water',  label: 'Water',  terrain: 'water', color: '#4a90c2', shortcut: '4', group: 'plants' },
     { id: 'stone',  label: 'Stone',  terrain: 'stone', color: '#8f8a82', group: 'terrain' },
@@ -28630,7 +28878,8 @@ function neighborStarVector(edge, index) {
       ],
     },
     { id: 'tree',   label: 'Tree',   kind: 'tree',  terrainOverride: 'grass', color: '#6fb442', shortcut: '6', group: 'nature' },
-    { id: 'fence', label: 'Plasma Fence', kind: 'fence', color: '#70eaff', shortcut: '7', group: 'build' },
+    { id: 'fence', label: 'Plasma Fence', kind: 'fence', color: '#70eaff', shortcut: '7', group: 'build',
+      instructions: 'Hold Shift and drag to place a straight run. Click for one segment. Press Esc or right-click to cancel a run.' },
     { id: 'rock',   label: 'Rock',   kind: 'rock',  color: '#9b9a8f', shortcut: '8', group: 'nature' },
     { id: 'bridge', label: 'Bridge', kind: 'bridge', terrainOverride: 'water', color: '#8b5a32', shortcut: '9', group: 'build' },
     { id: 'oxygen-plant', label: 'Oxygen Generation Plant', kind: 'oxygen-plant', color: '#c7a858', group: 'infra' },
@@ -28652,9 +28901,9 @@ function neighborStarVector(edge, index) {
 
   const TOOL_GROUPS = [
     { id: 'terrain', label: 'Terrain', toolIds: ['path', 'stone', 'lava', 'sand', 'snow', 'rock'], iconTool: 'path' },
-    { id: 'plants', label: 'Terraform', toolIds: ['grass', 'dirt', 'water', 'tree', 'tuft', 'flower', 'bush'], iconTool: 'grass' },
+    { id: 'plants', label: 'Terraform', toolIds: ['grass', 'dirt', 'tree', 'tuft', 'flower', 'bush'], iconTool: 'grass' },
     { id: 'build', label: 'Build', toolIds: ['house', 'crystal-mining-rig'], iconTool: 'house' },
-    { id: 'infra', label: 'Infra', toolIds: ['fence', 'oxygen-plant', 'water-plant'], iconTool: 'oxygen-plant' },
+    { id: 'infra', label: 'Infra', toolIds: ['fence'], iconTool: 'fence' },
     { id: 'farm', label: 'Farm', toolIds: ['crop', 'corn', 'wheat', 'pumpkin', 'carrot', 'sunflower'], iconTool: 'wheat' },
     { id: 'life', label: 'Life', toolIds: ['cow', 'sheep'], iconTool: 'cow' },
   ];
@@ -28665,6 +28914,18 @@ function neighborStarVector(edge, index) {
 
   const DEFAULT_TOOL = TOOLS.find(t => t.id === 'tree');
   let selectedTool = DEFAULT_TOOL; // start on Tree — feels inviting
+  const toolbarFlyout = document.getElementById('flyout');
+  const toolbarWorldMenu = document.getElementById('world-menu');
+  const fenceOrientation = document.getElementById('fence-orientation');
+
+  function syncToolbarToolMessage(messages) {
+    const tool = selectedTool?.instructions && messages.mode === 'home-building' && toolbarFlyout.hidden && toolbarWorldMenu.hidden
+      && !isImmersiveReadOnlyMode() && !generationViewLocked && !document.body.classList.contains('showcase')
+      ? selectedTool : null;
+    const hideOrientation = tool?.kind !== 'fence' || !!fenceLineState.drag;
+    if (fenceOrientation.hidden !== hideOrientation) fenceOrientation.hidden = hideOrientation;
+    messages.context('toolbar-tool', tool?.instructions, { title: tool?.activeVariant?.label ?? tool?.label, priority: 20 });
+  }
   let autoBusy = false;
   const AUTO_BATCH_SIZE = 8;
   const AUTO_REFRESH_EVERY = 6;
@@ -29067,6 +29328,15 @@ function neighborStarVector(edge, index) {
     return icons[id] || '';
   }
 
+  function appendToolPrice(button,price) {
+    if(!price)return;
+    const label=document.createElement('span');
+    label.className='tool-price';
+    label.textContent=price;
+    button.classList.add('has-core-price');
+    button.appendChild(label);
+  }
+
   function buildToolButton(t, opts) {
     const btn = document.createElement('button');
     btn.className = 'tool' + ((opts && opts.flyout) ? ' flyout-tool' : '') + ((t.eraser || t.select) ? ' icon-only' : '');
@@ -29075,10 +29345,12 @@ function neighborStarVector(edge, index) {
     const rule = resourceRuleForTool(t);
     const resourceTone = resourceToneForRule(rule);
     const resourceSummary = formatResourceRuleSummary(rule);
+    const price=window.battleBrosToolCorePrice?.(t);
     if (resourceTone) btn.classList.add('resource-' + resourceTone);
-    const toolTip = t.label + (t.kind==='fence' ? ' · Drag a line · R rotates X/Z' : '') + (t.shortcut ? ' (' + t.shortcut.toUpperCase() + ')' : '') + (resourceSummary ? ' - ' + resourceSummary : '');
+    const toolTip = [t.label,price,opts?.hint,t.kind==='fence'?'Drag a line · R rotates X/Z':'',resourceSummary].filter(Boolean).join(' · ');
     btn.title = toolTip;
     btn.setAttribute('data-tooltip', toolTip);
+    btn.setAttribute('aria-label', toolTip);
 
     if (t.eraser || t.select) {
       const icon = document.createElement('span');
@@ -29111,11 +29383,7 @@ function neighborStarVector(edge, index) {
       meta.textContent = resourceSummary;
       btn.appendChild(meta);
     }
-    if (t.shortcut) {
-      const k = document.createElement('kbd');
-      k.textContent = t.shortcut.toUpperCase();
-      btn.appendChild(k);
-    }
+    appendToolPrice(btn,price);
     if (t.variants && t.variants.length) {
       const chev = document.createElement('span');
       chev.className = 'chev';
@@ -29146,12 +29414,9 @@ function neighborStarVector(edge, index) {
       label: variant.label,
       activeVariant: variant,
     });
-    const btn = buildToolButton(previewTool, { flyout: true, noClick: true });
+    const btn = buildToolButton(previewTool, { flyout: true, noClick: true, hint: variant.hint });
     btn.dataset.id = tool.id;
     btn.dataset.variant = variant.id;
-    const summary = formatResourceRuleSummary(resourceRuleForTool(previewTool));
-    btn.title = tool.label + ': ' + variant.label + (variant.hint ? ' - ' + variant.hint : '') + (summary ? ' - ' + summary : '');
-    btn.setAttribute('data-tooltip', btn.title);
     btn.addEventListener('click', e => {
       e.stopPropagation();
       tool.activeVariant = variant;
@@ -29269,8 +29534,6 @@ function neighborStarVector(edge, index) {
   function selectTool(t) {
     cancelFenceLine();
     selectedTool = t;
-    document.getElementById('fence-tool-hint').hidden = t.kind !== 'fence';
-    globalThis.battleBrosMessages?.context('fence',t.kind==='fence'?'Hold Shift + Drag to place · Click to place one segment · Esc or right-click to cancel':'',{title:'Plasma Fence',priority:20});
     if (t.kind === 'fence') setSingleFenceOrientation(singleFenceSide);
     updateToolActiveStates();
     hoverMesh.material = t.erase ? M.hoverErase : M.hover;
@@ -29316,8 +29579,14 @@ function neighborStarVector(edge, index) {
     tool.variants.forEach(v => {
       const item = document.createElement('button');
       item.className = 'flyout-item' + (v === tool.activeVariant ? ' active' : '');
-      item.textContent = v.label;
-      if (v.hint) item.title = v.hint;
+      const label=document.createElement('span');
+      label.className='tool-label';
+      label.textContent=v.label;
+      item.appendChild(label);
+      const price=window.battleBrosToolCorePrice?.(tool,v);
+      appendToolPrice(item,price);
+      item.title=[v.label,price,v.hint].filter(Boolean).join(' · ');
+      item.setAttribute('aria-label',item.title);
       item.addEventListener('click', e => {
         e.stopPropagation();
         tool.activeVariant = v;
@@ -29687,6 +29956,7 @@ function neighborStarVector(edge, index) {
         return;
       }
       if (cell.kind && cell.kind !== incomingPrimary && incomingPrimary === 'rock') {
+        if(window.battleBrosPriceHomeEdits?.([[serializeCell(x,z,cell),serializeCell(x,z,{...cell,kind:'rock',buildingType:null,floors:1})]],false)===false)return;
         squashExistingObject(x, z);
       }
       if (!trySpendForPlacementWithReplacement(cell, selectedTool)) return;
@@ -29789,6 +30059,8 @@ function neighborStarVector(edge, index) {
     if(isImmersiveReadOnlyMode() || generationViewLocked)return false;
     const plan=planFenceRun(run);
     if(!plan.ok){rejectMockResourceBuildAction(selectedTool);return false;}
+    if(typeof window!=='undefined'&&window.battleBrosPriceHomeEdits&&
+      !window.battleBrosPriceHomeEdits(plan.edits.map(({x,z,next})=>[serializeCell(x,z,world[x][z]),serializeCell(x,z,next)]),false))return false;
     for(const edit of plan.edits) {
       const before=world[edit.x][edit.z];
       if(applyCatalogCellMutation(edit.x,edit.z,edit.next)===false)return false;
@@ -29802,8 +30074,6 @@ function neighborStarVector(edge, index) {
   function cancelFenceLine() {
     if(!fenceLineState)return;
     fenceLineState.drag=null;
-    const orientation = document.getElementById('fence-orientation');
-    if (orientation) orientation.hidden=false;
     if(fenceLineState.group)fenceLineState.group.visible=false;
     if(typeof dragMode!=='undefined' && dragMode==='fence-line') {
       dragMode=null;pointerDown=null;lastPointer=null;didDrag=true;
@@ -29917,7 +30187,7 @@ function neighborStarVector(edge, index) {
   renderer.domElement.addEventListener('contextmenu', e => { e.preventDefault(); cancelFenceLine(); });
 
   renderer.domElement.addEventListener('pointerdown', e => {
-    if (fp.active && explorationActive && !fpToolMenu.hidden) return;
+    if (fp.active && !fpToolMenu.hidden) return;
     if (e.button === 2 && fenceLineState.drag) {
       e.preventDefault(); cancelFenceLine(); activePointers.clear();
       renderer.domElement.classList.remove('dragging'); return;
@@ -29956,8 +30226,6 @@ function neighborStarVector(edge, index) {
       const hit=homeFenceHit(e.clientX,e.clientY);
       if(hit) {
         dragMode='fence-line';fenceLineState.drag={start:hit,end:hit,run:[]};
-        const orientation = document.getElementById('fence-orientation');
-        if (orientation) orientation.hidden=true;
         pointerDown={x:e.clientX,y:e.clientY};lastPointer={...pointerDown};didDrag=false;
         updateFenceLinePreview(hit);e.preventDefault();return;
       }
@@ -29984,7 +30252,7 @@ function neighborStarVector(edge, index) {
   });
 
   renderer.domElement.addEventListener('pointermove', e => {
-    if (fp.active && explorationActive && !fpToolMenu.hidden) return;
+    if (fp.active && !fpToolMenu.hidden) return;
     if (generationViewLocked) {
       e.preventDefault();
       return;
@@ -30175,7 +30443,7 @@ function neighborStarVector(edge, index) {
 
   renderer.domElement.addEventListener('wheel', e => {
     e.preventDefault();
-    if (fp.active && explorationActive && !fpToolMenu.hidden) return;
+    if (fp.active && !fpToolMenu.hidden) return;
     if (generationViewLocked) return;
     markCameraMoving();
     viewSize = clampViewSize(viewSize + e.deltaY * 0.005);
@@ -30470,7 +30738,7 @@ function neighborStarVector(edge, index) {
     const z = currentHover.z;
     const cell = getWorldCell(x, z);
     const prev = terrainLevelForCell(cell);
-    const next = Math.max(1, Math.min(MAX_TERRAIN_FLOORS, prev + (delta > 0 ? 1 : -1)));
+    const next = Math.max(Math.min(prev, 1), Math.min(MAX_TERRAIN_FLOORS, prev + (delta > 0 ? 1 : -1)));
     if (next === prev) return;
     setCell(x, z, {
       terrain: cell.terrain,
@@ -30490,7 +30758,7 @@ function neighborStarVector(edge, index) {
   function setCameraMode(mode, modeOpts = {}) {
     const requested = mode === 'soft' ? 'perspective' : mode;
     const effective = ['ortho', 'topdown', 'perspective', 'fp', 'flight'].includes(requested) ? requested : 'ortho';
-    if ((effective==='flight'||modeOpts.world==='other') && (typeof isHomeBroUnhatched==='function' && isHomeBroUnhatched())) return false;
+    if (effective==='flight' && (typeof isHomeBroUnhatched==='function' && isHomeBroUnhatched())) return false;
     const switchingFirstPersonMode = effective === 'fp' || effective === 'flight';
     if (effective === 'flight' && !flight.active) captureFlightCameraState();
     if (effective !== 'fp' && fp.active) exitFP({ releasePointerLock: !switchingFirstPersonMode });
@@ -30915,6 +31183,14 @@ function neighborStarVector(edge, index) {
         };
         surface.edges.setXYZW(surfaceIndex,visible(0,-1),visible(0,1),visible(-1,0),visible(1,0));
         surface.edges.needsUpdate=true;
+        if(surface.pathLinks) {
+          const linked=(dx,dz)=>{
+            const neighbor=getCell(x+dx,z+dz,body.site.sky?body.site.id:undefined);
+            return neighbor?.islandId===cell.islandId&&neighbor.terrain==='path'?1:0;
+          };
+          surface.pathLinks.setXYZW(surfaceIndex,linked(0,-1),linked(0,1),linked(-1,0),linked(1,0));
+          surface.pathLinks.needsUpdate=true;
+        }
       }
     }
     function disposeSurfaces(body) {
@@ -30936,6 +31212,10 @@ function neighborStarVector(edge, index) {
         // Clone the cached cap so streamed disposal owns its GPU attributes.
         surface.edges=new THREE.InstancedBufferAttribute(new Float32Array(surface.indices.size*4),4);
         geometry.setAttribute('capExposedEdges',surface.edges);
+        if(terrain==='path') {
+          surface.pathLinks=new THREE.InstancedBufferAttribute(new Float32Array(surface.indices.size*4),4);
+          geometry.setAttribute('capPathLinks',surface.pathLinks);
+        }
         surface.mesh=new THREE.InstancedMesh(geometry,style.material,surface.indices.size);
         surface.snowTints=style.snowTints;
         surface.riser=new THREE.InstancedMesh(box,style.riserMat,surface.indices.size);
@@ -31186,6 +31466,7 @@ function neighborStarVector(edge, index) {
     function tick(dt,player,eyeHeight,deployedCharacter) {
       for(const style of surfaceStyles.values()) {
         const pattern=style.material.userData.capPattern;
+        if(!pattern)continue;
         pattern.capPatternEnabled.value=renderVoxelTerrain?1:0;
         pattern.capPatternCells.value=terrainVoxelCellCount(style.terrain);
       }
@@ -31407,7 +31688,7 @@ function neighborStarVector(edge, index) {
     blocksBodyAt: (x,z,low,high) => typeof unhatchedHomeBlocksBody==='function' && unhatchedHomeBlocksBody(x,z,low,high),
     worldToCell: (x,z) => ({x:worldToCellCoord(x),z:worldToCellCoord(z)}),
     cellToWorld: (x,z) => tilePos(x,z),
-    getCell: (x,z) => x>=0 && z>=0 && x<GRID && z<GRID ? getWorldCell(x,z) : null,
+    getCell: (x,z) => x>=0 && z>=0 && x<GRID && z<GRID ? getWorldCell(x,z,true) : null,
     groundYAt(x,z,eye=0) {
       const cell=this.worldToCell(x,z);
       if(!this.getCell(cell.x,cell.z))return Infinity;
@@ -31416,28 +31697,34 @@ function neighborStarVector(edge, index) {
     canExcavate(x,z) {
       const cell=this.getCell(x,z);
       return !!cell && !cell.kind && !cell.extras?.length
-        && !stargateTerrainLevel(x,z) && !trainingFacilityTerrainCell(x,z,GRID)
-        && ['grass','dirt','stone','rock','sand','snow','plant'].includes(cell.terrain);
+        && !terrainConsumeLocks.has(x+','+z) && !globalThis.window?.unhatchedHomeOccupiesCell?.(x,z)
+        && !stargateTerrainLevel(x,z) && !trainingFacilityTerrainCell(x,z,GRID);
     },
-    setCell(x,z,patch) { if(!this.canExcavate(x,z))return false; setCell(x,z,{...this.getCell(x,z),...patch});return true; },
+    setCell(x,z,patch) { if(!this.canExcavate(x,z))return false; return setCell(x,z,{...this.getCell(x,z),...patch})!==false; },
     ensureAround() {}, activate() {}, deactivate() {},
   };
   function activeFPTerrain() { return explorationActive ? explorationTerrain : homeFPTerrain; }
 
   const fpJourney = {home:null, previous:null, warp:0, transferred:false, overlay:null, error:''};
-  function switchFPWorld(other) {
-    if (other && (typeof isHomeBroUnhatched==='function' && isHomeBroUnhatched())) return false;
+  function switchFPWorld(other, destination=null) {
     leaveExcavation();
     resetTransportCube();
     fpKeys.clear();
     if(other) {
       fpJourney.home={x:fp.pos.x,z:fp.pos.z,yaw:fp.yaw,pitch:fp.pitch};
       const model=globalThis.window?.__battleBrosReadModel;
-      const location=typeof selectedBroTerritoryId==='function'?selectedBroTerritoryId():model?.territory;
+      const location=destination??(typeof selectedBroTerritoryId==='function'?selectedBroTerritoryId():model?.territory);
       const arrival=explorationTerrain.activate(location&&String(location)!=='0'?String(location):null,fpEyeHeight(),
         typeof endlessTerritories==='undefined'?null:endlessTerritories?.publication,
         model?.identity?.tokenId?.toString());
-      if(!arrival){fpJourney.error='Your territory is not ready for a safe arrival. Refresh BROs and try again.';globalThis.battleBrosMessages?.notify(fpJourney.error,{source:'world-arrival',category:'error'});return false;}
+      if(!arrival){
+        if(typeof restoreHomeTransportBattleBro==='function')restoreHomeTransportBattleBro();
+        if(typeof syncFPTools==='function')syncFPTools(true);
+        if(destination)return false;
+        fpJourney.error='Your territory is not ready for a safe arrival. Refresh BROs and try again.';
+        globalThis.battleBrosMessages?.notify(fpJourney.error,{source:'world-arrival',category:'error'});
+        return false;
+      }
       fpJourney.error='';fp.pos.set(arrival.x,arrival.y,arrival.z);fp.yaw=arrival.yaw;fp.pitch=0;
     } else {
       explorationTerrain.deactivate();
@@ -31450,7 +31737,8 @@ function neighborStarVector(edge, index) {
     fpJourney.previous=null;
     resetTransportCube();
     if(!other&&typeof restoreHomeTransportBattleBro==='function')restoreHomeTransportBattleBro();
-    if(typeof syncFPTools==='function')syncFPTools();
+    globalThis.window?.refreshUnhatchedHome?.();
+    if(typeof syncFPTools==='function')syncFPTools(true);
     if (typeof requestMinimapRepaint === 'function') requestMinimapRepaint();
   }
   function cancelFPWarp() {
@@ -31480,7 +31768,6 @@ function neighborStarVector(edge, index) {
     return true;
   }
   function tickFPJourney(dt) {
-    if (typeof isHomeBroUnhatched==='function' && isHomeBroUnhatched()) { cancelFPWarp(); return false; }
     if(!fp.active)return false;
     if(fpJourney.warp>0) {
       fpJourney.warp+=dt;
@@ -31526,18 +31813,24 @@ function neighborStarVector(edge, index) {
 
   // ---------- frontend excavation ----------
   // Local terrain edits use the active first-person terrain provider.
-  function fpToolsAvailable(){return !(typeof isHomeBroUnhatched==='function'&&isHomeBroUnhatched())&&fp.active&&explorationActive&&!trainingAppearance.active;}
-  const EXCAVATION_TUNING = Object.freeze({reach:1.8,raiseRange:32,shotSpeed:24,swingSeconds:.65,impactSeconds:.30,coreChance:.10,maxTerrainFloors:4096});
+  function fpToolsAvailable(){return fp.active&&!trainingAppearance.active;}
+  function fpCubeAvailable(){return explorationActive&&fpToolsAvailable();}
+  const EXCAVATION_TUNING = Object.freeze({reach:1.8,raiseRange:32,shotSpeed:24,swingSeconds:.65,impactSeconds:.30,skyCoreChance:.25,maxTerrainFloors:4096});
   const excavation = { active:false, coreCount:0,
     time:0, axe:null, core:null, equipped:'hands', coreAge:1,
     swing:null, shots:[], target:null, fragmentAge:1, fragmentOrigin:null };
   function renderExcavationCores(view) {
     document.getElementById('excavation-core-count').textContent=view?.balance??String(excavation.coreCount);
     document.getElementById('excavation-core-status').textContent=view?.status??'Select a BRO to save Cores across sessions.';
+    const spend=document.getElementById('excavation-core-spend');
+    spend.disabled=!view?.canSpend;
+    spend.textContent=view?.retrySpend?'Retry Core spend':'Spend 1 Core';
+    window.battleBrosHatchHome?.updateCore(view);
   }
   window.battleBrosCoreView=renderExcavationCores;
+  document.getElementById('excavation-core-spend').addEventListener('click',()=>window.battleBrosCoreInventory?.spend());
   function excavationCoreColor() {
-    const bro=baseBattleBroPrototype;
+    const bro=typeof isHomeBroUnhatched==='function'&&isHomeBroUnhatched()?null:baseBattleBroPrototype;
     const selectedColor=BATTLEBRO_COLORS[bro?.userData.colors?.core];
     if(selectedColor!==undefined)return selectedColor;
     const material=bro?.userData.rig?.core?.children[0]?.material
@@ -31548,15 +31841,22 @@ function neighborStarVector(edge, index) {
   function excavationCellIsClear(x,z,islandId) {
     return Number.isInteger(x) && Number.isInteger(z) && activeFPTerrain().canExcavate(x,z,islandId);
   }
+  function excavationDepthLimit(islandId) {
+    return explorationActive ? (islandId?.endsWith(':sky') ? 0 : 1) : MIN_HOME_TERRAIN_LEVEL;
+  }
   function validExcavationCell(x,z,islandId) {
-    return fpToolsAvailable() && excavationCellIsClear(x,z,islandId) && (terrainLevelForCell(activeFPTerrain().getCell(x,z,islandId))>1 || (explorationActive && islandId?.endsWith(':sky')));
+    return fpToolsAvailable() && excavationCellIsClear(x,z,islandId)
+      && terrainLevelForCell(activeFPTerrain().getCell(x,z,islandId))>excavationDepthLimit(islandId);
+  }
+  function terrainRaiseLimit() {
+    return explorationActive ? EXCAVATION_TUNING.maxTerrainFloors : MAX_TERRAIN_FLOORS;
   }
   function validTerrainRaiseCell(x,z,islandId) {
     const cell=activeFPTerrain().getCell(x,z,islandId);
-    return fpToolsAvailable() && explorationActive && excavationCellIsClear(x,z,islandId)
+    return fpToolsAvailable() && excavationCellIsClear(x,z,islandId)
       && !!cell && !cell.buildingType && !terrainConsumeLocks.has(x+','+z)
       && ['grass','dirt','stone','rock','sand','snow','plant'].includes(cell.terrain)
-      && terrainLevelForCell(cell)<EXCAVATION_TUNING.maxTerrainFloors;
+      && terrainLevelForCell(cell)<terrainRaiseLimit();
   }
   function validTerrainToolCell(target) {
     return !!target && (excavation.equipped==='raiser'
@@ -31636,6 +31936,11 @@ function neighborStarVector(edge, index) {
   }
   function equipExcavationTool(tool) {
     if(!FP_TOOLS.some(option=>option.id===tool)||(tool!=='hands'&&!fpToolsAvailable()))return;
+    if(tool==='transport-cube'&&!fpCubeAvailable())return;
+    if(tool==='transport-cube'&&typeof isHomeBroUnhatched==='function'&&isHomeBroUnhatched()){
+      globalThis.battleBrosMessages?.notify('Your BRO is unhatched. Hatch it to use the teleport cube.',{source:'cube',category:'warning'});
+      return;
+    }
     excavation.equipped=tool; excavation.swing=null;resetTerrainRaiseShots();
 
     if((tool==='axe'||tool==='raiser') && fp.active && canMutateActiveColony() && !battleArenaView.active){
@@ -31647,7 +31952,7 @@ function neighborStarVector(edge, index) {
       excavation.axe.visible=true;
       document.getElementById('excavation-reticle').hidden=false;
     }else leaveExcavation();
-    for(const button of document.querySelectorAll('#fp-tool-menu button'))
+    for(const button of document.querySelectorAll('#fp-tool-menu button[data-tool]'))
       button.setAttribute('aria-pressed',String(button.dataset.tool===excavation.equipped));
   }
   const FP_TOOLS=Object.freeze([{id:'hands',label:'None',key:'0'},{id:'axe',label:'Axe',key:'1',kind:'walking-axe',thumbnailOnly:true},{id:'transport-cube',label:'BRO teleport cube',key:'2',kind:'transport-cube',thumbnailOnly:true,thumbnailScale:.7},{id:'raiser',label:'Terrain raiser',key:'3',kind:'walking-raiser',thumbnailOnly:true}]);
@@ -31696,7 +32001,7 @@ function neighborStarVector(edge, index) {
     });
     territorySearch.addEventListener('submit',async event=>{
       event.preventDefault();
-      if(find.disabled)return;
+      if(!fp.active||fpToolMenu.hidden||find.disabled)return;
       const query=input.value.trim();
       if(!/^\d{1,78}$/.test(query)||BigInt(query)===0n){
         result.textContent='Enter a positive territory ID.';return;
@@ -31706,7 +32011,7 @@ function neighborStarVector(edge, index) {
       result.textContent='Checking confirmed territories…';
       const publication=await endlessTerritories.refresh();
       find.disabled=false;
-      if(!fp.active||!explorationActive||fpToolMenu.hidden||input.value.trim()!==query){
+      if(!fp.active||fpToolMenu.hidden||input.value.trim()!==query){
         result.textContent='';return;
       }
       if(!publication){result.textContent='Confirmed territory data is unavailable.';return;}
@@ -31717,9 +32022,18 @@ function neighborStarVector(edge, index) {
       destination=id;visit.hidden=false;
     });
     visit.addEventListener('click',()=>{
-      if(!destination||!fp.active||!explorationActive||fpToolMenu.hidden)return;
+      if(!destination||!fp.active||fpToolMenu.hidden)return;
       if(!endlessTerritories.location(destination)){
         result.textContent='Confirmed territory data is unavailable. Search again to refresh it.';
+        return;
+      }
+      if(!explorationActive){
+        if(switchFPWorld(true,destination)===false){
+          result.textContent='No safe arrival is available for territory #'+destination+'.';
+          return;
+        }
+        cancelFPWarp();
+        toggleFPToolMenu(false);
         return;
       }
       const placement=explorationTerrain.placeTerritoryForVisit(destination,fp.pos);
@@ -31735,12 +32049,17 @@ function neighborStarVector(edge, index) {
       toggleFPToolMenu(false);
     });
   }
-  function syncFPTools(){
+  function syncFPTools(resetEquipment=false){
     const available=fpToolsAvailable();
     document.getElementById('fp-tools').hidden=!available;
+    fpToolMenu.querySelector('button[data-tool="transport-cube"]').disabled=!fpCubeAvailable();
     if(!available){
       fpToolMenu.hidden=true;fpToolsToggle.setAttribute('aria-expanded','false');
+    }
+    if(!available||resetEquipment||(excavation.equipped==='transport-cube'&&
+      (!fpCubeAvailable()||(typeof isHomeBroUnhatched==='function'&&isHomeBroUnhatched())))){
       equipExcavationTool('hands');
+      if(!fpToolMenu.hidden)fpToolMenu.querySelector('button[aria-pressed="true"]')?.focus();
     }
   }
 
@@ -31787,7 +32106,7 @@ function neighborStarVector(edge, index) {
     return target;
   }
   function rollExcavationCore(target) {
-    if(Math.random()>=EXCAVATION_TUNING.coreChance)return false;
+    if(!target.islandId?.endsWith(':sky') || Math.random()>=EXCAVATION_TUNING.skyCoreChance)return false;
     excavation.core.material.color.setHex(excavationCoreColor());
     excavation.core.material.emissive.copy(excavation.core.material.color);
     excavation.core.position.set(target.wx,target.y+.12,target.wz);
@@ -31796,6 +32115,7 @@ function neighborStarVector(edge, index) {
       excavation.coreCount++;
       renderExcavationCores();
     }
+    window.battleBrosHatchHome?.recordPreviewCore();
     return true;
   }
   function startExcavationSwing() {
@@ -31826,12 +32146,15 @@ function neighborStarVector(edge, index) {
     }
     const result=terrain.setCell(target.x,target.z,{...cell,terrainFloors:nextLevel,userEdited:true},target.islandId);
     const remaining=terrain.getCell(target.x,target.z,target.islandId);
-    if(result===false || (!raising && target.level===1 ? remaining!==null : terrainLevelForCell(remaining)!==nextLevel))return false;
+    const removedSkyCell=target.islandId?.endsWith(':sky')&&!raising&&nextLevel===0;
+    if(result===false || (removedSkyCell ? remaining!==null : terrainLevelForCell(remaining)!==nextLevel))return false;
     playSfx('knock',.7);
     excavation.fragmentAge=0; excavation.fragmentOrigin={wx:target.wx,wz:target.wz,y:target.y};
     excavation.fragments.material.color.copy(terrainVoxelMaterials(cell.terrain).low.color);
     const foundCore=!raising&&rollExcavationCore(target);
-    globalThis.battleBrosMessages?.notify(raising?'Terrain raised one layer':foundCore?'Core collected!':'Layer broken · Keep digging for Cores',{source:'terrain-tool',duration:2});
+    const message=raising?'Terrain raised one layer':foundCore?'Core collected!'
+      :target.islandId?.endsWith(':sky')?'Layer broken · Keep digging for Cores':'Layer broken';
+    globalThis.battleBrosMessages?.notify(message,{source:'terrain-tool',duration:2});
     return true;
   }
   function resetTerrainRaiseShots() {
@@ -31904,7 +32227,7 @@ function neighborStarVector(edge, index) {
   }
   renderer.domElement.addEventListener('pointerdown',e=>{
     if(!fpToolsAvailable())return;
-    if(fp.active&&excavation.equipped==='transport-cube'&&fpToolMenu.hidden&&e.button===0){
+    if(fpCubeAvailable()&&excavation.equipped==='transport-cube'&&fpToolMenu.hidden&&e.button===0){
       e.preventDefault();e.stopImmediatePropagation();throwTransportCube();return;
     }
     if(!excavation.active || !fpToolMenu.hidden || e.button!==0)return;
@@ -31926,14 +32249,17 @@ function neighborStarVector(edge, index) {
     if(toggle || tool || (!fpToolMenu.hidden && e.key==='Escape')){
       e.preventDefault();e.stopImmediatePropagation();if(e.repeat)return;
       if(toggle)toggleFPToolMenu();
-      else if(tool){equipExcavationTool(tool.id);if(!fpToolMenu.hidden)toggleFPToolMenu(false);}
+      else if(tool){
+        if(tool.id==='transport-cube'&&!fpCubeAvailable())return;
+        equipExcavationTool(tool.id);if(!fpToolMenu.hidden)toggleFPToolMenu(false);
+      }
       else escapeFP();
       return;
     }
     if(!fpToolMenu.hidden){
       // Keep menu navigation out of movement and world-edit shortcuts.
       e.stopImmediatePropagation();
-      const buttons=Array.from(fpToolMenu.querySelectorAll('button[data-tool], #fp-territory-id, #fp-territory-find:not(:disabled), #fp-territory-visit:not([hidden])'));
+      const buttons=Array.from(fpToolMenu.querySelectorAll('button[data-tool]:not(:disabled), #fp-territory-search input, #fp-territory-search button:not(:disabled):not([hidden])'));
       const current=buttons.indexOf(document.activeElement);
       if(['Tab','ArrowDown','ArrowUp','ArrowLeft','ArrowRight'].includes(e.key)){
         e.preventDefault();
@@ -31973,11 +32299,11 @@ function neighborStarVector(edge, index) {
     excavation.core.visible=excavation.coreAge<1.5;
     if(excavation.core.visible){excavation.core.position.y+=dt*.15;excavation.core.rotation.y+=dt*3;}
     if(!swing)globalThis.battleBrosMessages?.context('tool',excavation.equipped==='raiser'
-      ?removable?'Click to fire · Land hit grows one layer':target?.level>=EXCAVATION_TUNING.maxTerrainFloors?'Maximum terrain height reached':target?'Protected terrain · Cannot raise here':'Aim at land within 32 squares and click to fire'
+      ?removable?'Click to fire · Land hit grows one layer':target?.level>=terrainRaiseLimit()?'Maximum terrain height reached':target?'Protected terrain · Cannot raise here':'Aim at land within 32 squares and click to fire'
       :removable?'Click to break a terrain layer'
-      :target?.level===1?'Base layer · Cannot dig deeper'
-      :target?'Protected cell · Axe will not break terrain':'Aim at raised terrain to dig',
-      {title:excavation.equipped==='raiser'?'Terrain raiser equipped':'Axe equipped · 10% chance to find a Core per broken layer',priority:30});
+      :target&&target.level<=excavationDepthLimit(target.islandId)?'Maximum excavation depth reached'
+      :target?'Protected cell · Axe will not break terrain':'Aim at a nearby terrain layer',
+      {title:excavation.equipped==='raiser'?'Terrain raiser equipped':explorationActive?'Axe equipped · Dig on sky islands for Cores':'Axe equipped',priority:30});
     markCameraMoving();
   }
   renderer.domElement.addEventListener('click', () => {
@@ -32625,19 +32951,22 @@ function neighborStarVector(edge, index) {
   let transportHomePlacement=null;
   const transportCube={get root(){return transportCubeController?.root||null;}};
   function resetTransportCube(store=true){
-    // Travel packs the same selected instance even though tools are unavailable at home.
+    // Travel packs the selected instance automatically.
     const homeRoot=store&&!explorationActive&&baseBattleBroPrototype?.parent===worldGroup?baseBattleBroPrototype:null;
     if(homeRoot)transportHomePlacement={root:homeRoot,position:homeRoot.position.clone(),yaw:homeRoot.rotation.y};
     ensureTransportCube().suspend(store);
     if(homeRoot?.parent){pauseTransportBattleBro(homeRoot);homeRoot.parent.remove(homeRoot);}
   }
   function restoreHomeTransportBattleBro(){
+    if(explorationActive)return;
     const saved=transportHomePlacement;transportHomePlacement=null;
-    if(!saved||explorationActive||selectedBroDefendsTerritory()||saved.root!==baseBattleBroPrototype)return;
+    if(!saved||selectedBroDefendsTerritory()||saved.root!==baseBattleBroPrototype)return;
     const root=saved.root,ground=activeFPTerrain().groundYAt(saved.position.x,saved.position.z,0);
     if(!Number.isFinite(ground))return;
     root.position.copy(saved.position);root.position.y=ground+(battleBroFamily(root)==='specter'?SPECTER_HOVER_CLEARANCE:0);
     root.rotation.y=saved.yaw;worldGroup.add(root);bindTransportBattleBro(root);
+    const field=root.userData.looseRocks?.orbitField;
+    if(field&&saved.fieldVisible!==undefined)field.visible=saved.fieldVisible;
   }
   function pauseTransportBattleBro(root){
     if(typeof broEncounter!=='undefined')broEncounter.resetDeployment(root);
@@ -32735,7 +33064,7 @@ function neighborStarVector(edge, index) {
     if(transportCubeController)return transportCubeController;
     transportCubeController=createTransportCube(THREE,{
       scene,camera:persCam,box:getBoxGeometry,
-      active:fpToolsAvailable,
+      active:fpCubeAvailable,
       equipped:()=>excavation.equipped==='transport-cube',source:()=>selectedBroDefendsTerritory()?null:baseBattleBroPrototype,
       hand:out=>out.set(.28,-.22,-.55).applyQuaternion(persCam.quaternion).add(persCam.position),
       direction:out=>persCam.getWorldDirection(out),yaw:()=>fp.yaw,
@@ -32753,7 +33082,7 @@ function neighborStarVector(edge, index) {
       visual:root=>{const field=root.userData.looseRocks?.orbitField;
         if(field){field.position.copy(root.position);field.scale.copy(root.scale);field.visible=root.visible;}},
       release:root=>{pauseTransportBattleBro(root);root.parent?.remove(root);},
-      status:(message,options)=>{if(fpToolsAvailable()&&excavation.equipped==='transport-cube'){
+      status:(message,options)=>{if(fpCubeAvailable()&&excavation.equipped==='transport-cube'){
         if(options)globalThis.battleBrosMessages?.notify(message,{source:'cube',...options});
         else globalThis.battleBrosMessages?.context('cube',message,{title:'BRO teleport cube equipped',priority:30});
       }}
@@ -32762,13 +33091,15 @@ function neighborStarVector(edge, index) {
   }
   function throwTransportCube(){
     if (typeof isHomeBroUnhatched==='function' && isHomeBroUnhatched()) return false;
-    if(!fpToolsAvailable())return false;
+    if(!fpCubeAvailable())return false;
     if(selectedBroDefendsTerritory()){globalThis.battleBrosMessages?.notify('Your BRO is defending a territory and cannot be transported.',{source:'cube',category:'warning'});return false;}
     if(!baseBattleBroPrototype){globalThis.battleBrosMessages?.notify('Choose your BattleBro at home first',{source:'cube',category:'warning'});return false;}
     return ensureTransportCube().throw();
   }
   function tickTransportCube(t,dt){
-    if(!fpToolsAvailable()||selectedBroDefendsTerritory()){globalThis.battleBrosMessages?.context('cube','');if(transportCubeController)transportCubeController.cube.visible=false;return;}
+    if(!fpCubeAvailable()||(typeof isHomeBroUnhatched==='function'&&isHomeBroUnhatched())||selectedBroDefendsTerritory()){
+      globalThis.battleBrosMessages?.context('cube','');if(transportCubeController)transportCubeController.cube.visible=false;return;
+    }
     if(excavation.equipped==='transport-cube'&&fp.active){
       ensureTransportCube();
     }
@@ -32859,8 +33190,7 @@ function neighborStarVector(edge, index) {
   function exitFP(opts = {}) {
     if (!fp.active) return;
     if(typeof trainingAppearance!=='undefined' && trainingAppearance.active)leaveTrainingAppearance(false);
-    if (typeof leaveExcavation === 'function') leaveExcavation();
-    excavation.equipped='hands';
+    equipExcavationTool('hands');
     fpToolMenu.hidden=true;fpToolsToggle.setAttribute('aria-expanded','false');
     document.getElementById('fp-tools').hidden=true;
     cancelFPWarp();
@@ -32871,6 +33201,7 @@ function neighborStarVector(edge, index) {
     if(typeof fpResumeCapture!=='undefined'){fpResumeCapture=false;fpResumeCaptureInFlight=false;}
     activeFPTerrain().deactivate();
     if(typeof restoreHomeTransportBattleBro==='function')restoreHomeTransportBattleBro();
+    globalThis.window?.refreshUnhatchedHome?.();
     fpKeys.clear();
     persCam.fov = PERS_FOV_DEFAULT;
     persCam.near = PERS_NEAR_DEFAULT;
@@ -32909,7 +33240,7 @@ function neighborStarVector(edge, index) {
       if(document.hasFocus&&!document.hasFocus())return;
     }
     if (trainingAppearance.active) return;
-    if (fp.active && explorationActive && !fpToolMenu.hidden) return;
+    if (fp.active && !fpToolMenu.hidden) return;
     if (fp.active) {
       markCameraMoving();
       fp.yaw -= e.movementX * 0.0022;
@@ -37466,7 +37797,7 @@ function neighborStarVector(edge, index) {
   },true);
 
   let prevT = 0;
-  let endlessMenuPauseStarted = null, endlessMenuPausedTime = 0;
+  let fpMenuPauseStarted = null, fpMenuPausedTime = 0;
   let smokeTimer = 0;
   // Page Visibility pause. The earlier DPR backoff path
   // was removed because renderer.setPixelRatio reallocates the shadow
@@ -37521,16 +37852,16 @@ function neighborStarVector(edge, index) {
 
   function animate(now, xrFrame) {
     const wallTime = now / 1000;
-    if (explorationActive && fp.active && !fpToolMenu.hidden) {
+    if (fp.active && !fpToolMenu.hidden) {
       // Keep the rendered frame and all world simulation frozen while the DOM
       // tools menu stays interactive. Preserve falling velocity for resumption.
-      if (endlessMenuPauseStarted === null) endlessMenuPauseStarted = wallTime;
+      if (fpMenuPauseStarted === null) fpMenuPauseStarted = wallTime;
       prevT = 0;
       return;
     }
-    if (endlessMenuPauseStarted !== null) {
-      endlessMenuPausedTime += Math.max(0, wallTime - endlessMenuPauseStarted);
-      endlessMenuPauseStarted = null;
+    if (fpMenuPauseStarted !== null) {
+      fpMenuPausedTime += Math.max(0, wallTime - fpMenuPauseStarted);
+      fpMenuPauseStarted = null;
     }
     if (docHidden && !xrSession) {
       // Tab is backgrounded — keep the rAF heartbeat (browsers throttle
@@ -37540,7 +37871,7 @@ function neighborStarVector(edge, index) {
       return;
     }
     // Exclude menu time from absolute-time poses as well as dt-based physics.
-    const t = wallTime - endlessMenuPausedTime;
+    const t = wallTime - fpMenuPausedTime;
     const dt = prevT ? Math.min(t - prevT, 0.05) : 0;
     prevT = t;
     if(globalThis.battleBrosMessages){
@@ -37548,7 +37879,7 @@ function neighborStarVector(edge, index) {
       messages.setMode(trainingAppearance.active?'training':flight.active?'flight':fp.active?(explorationActive?'endless':'home-first-person'):'home-building');
       messages.setVisible(!trainingAppearance.active&&!practiceBattle.active&&broEncounterMenu.hidden&&!battleArenaView.active&&!longneckReview);
       if(!fpToolsAvailable()||excavation.equipped!=='transport-cube')messages.context('cube','');
-      if(messages.mode==='home-building')messages.context('fence',selectedTool?.kind==='fence'?'Hold Shift + Drag to place · Click to place one segment · Esc or right-click to cancel':'',{title:'Plasma Fence',priority:20});
+      syncToolbarToolMessage(messages);
       messages.tick(dt);
     }
     if(longneckReview){longneckReview.render(renderer,dt);return;}
@@ -38414,7 +38745,9 @@ function neighborStarVector(edge, index) {
       const fs = fenceSide === undefined ? null : fenceSide;
       if (!okFenceSide.has(fs)) return 'cells[' + i + '].fenceSide invalid: ' + fenceSide;
       if (fs && k !== 'fence') return 'cells[' + i + '].fenceSide only allowed on fence';
-      if (appearance !== undefined && appearance !== null && !normalizeAppearance(appearance)) return 'cells[' + i + '].appearance invalid';
+      if (appearance?.terrainDepth !== undefined) {
+        if (terrainLevelFromSave(tf, appearance) === tf) return 'cells[' + i + '].terrainDepth out of range';
+      } else if (appearance !== undefined && appearance !== null && !normalizeAppearance(appearance)) return 'cells[' + i + '].appearance invalid';
     }
     return null;
   }
@@ -41059,10 +41392,8 @@ function neighborStarVector(edge, index) {
         maxFloorsForCell({ kind: normalizedKind, buildingType: normalizedBType, appearance: normalizedAppearance }),
         Math.round(Number(floors)) || 1
       ));
-      let normalizedTerrainFloors = terrainFloors || (data.v === 3 ? 1 : (normalizedKind ? 1 : normalizedFloors));
-      // Objects and natural surfaces retain their terrain elevation on restore.
-      normalizedTerrainFloors = Math.max(1, Math.min(MAX_TERRAIN_FLOORS,
-        Math.round(Number(normalizedTerrainFloors)) || 1));
+      const savedTerrainFloors = terrainFloors ?? (data.v === 3 || normalizedKind ? 1 : normalizedFloors);
+      const normalizedTerrainFloors = terrainLevelFromSave(savedTerrainFloors, appearance);
       const normalizedExtras = Array.isArray(extras)
         ? extras.map(e => ({
             kind: e.kind || e.k || null,
@@ -41385,7 +41716,7 @@ function neighborStarVector(edge, index) {
     return {
       x, z,
       terrain: terrain || BASE_TERRAIN,
-      terrainFloors: Math.max(1, Math.min(MAX_TERRAIN_FLOORS, Number(terrainFloors) || 1)),
+      terrainFloors: terrainLevelFromSave(terrainFloors ?? 1, appearance),
       kind: kind || null,
       floors: floors || 1,
       buildingType: buildingType || null,
@@ -42200,11 +42531,107 @@ function neighborStarVector(edge, index) {
   function setupUnhatchedHome() {
     let storage;
     try{storage=localStorage;}catch(_){}
+    const checklist=BattleBrosHatchHome;
+    const progress=checklist.progressStore(storage);
+    const instruction=document.getElementById('hatch-home-instruction');
+    const localSaveStatus=document.getElementById('hatch-local-save-status');
+    const yieldStatus=document.getElementById('hatch-yield-status');
+    let hoveredStep=null,focusedStep=null,highlighted=null,defaultInstruction='';
+    const review=setupNeedReview(()=>{
+      hoveredStep=null;focusedStep=null;paintHint();
+    });
+    const reviewButton=document.getElementById('hatch-review-open');
+    reviewButton.addEventListener('click',()=>review.open('hatch','Get Home Ready',()=>reviewButton));
+    function paintHint(){
+      const index=review.kind==='hatch'?(hoveredStep??focusedStep):null;
+      const step=checklist.steps[index],group=step?.[2];
+      const target=group==='world'?document.getElementById('world-menu-btn')
+        :group?document.querySelector('#toolbar .tool-group-btn[data-group="'+group+'"]'):null;
+      if(highlighted!==target){
+        highlighted?.classList.remove('tutorial-toolbar-target');
+        highlighted=target;
+        highlighted?.classList.add('tutorial-toolbar-target');
+        highlighted?.scrollIntoView({block:'nearest',inline:'nearest'});
+      }
+      const text=step?.[1]??defaultInstruction;
+      if(instruction.textContent!==text){
+        instruction.textContent=text;
+        instruction.scrollTop=0;
+      }
+    }
+    const steps=checklist.steps.map(([title],index)=>{
+      const item=document.createElement('li'),button=document.createElement('button');
+      button.type='button';button.textContent=title;item.append(button);
+      item.addEventListener('pointerenter',()=>{hoveredStep=index;paintHint();});
+      item.addEventListener('pointerleave',()=>{hoveredStep=null;paintHint();});
+      const show=()=>{focusedStep=index;paintHint();};
+      button.addEventListener('focus',show);
+      button.addEventListener('click',show);
+      button.addEventListener('blur',()=>{focusedStep=null;paintHint();});
+      return item;
+    });
+    document.getElementById('hatch-home-steps').append(...steps);
+    let hatchScope=null,coreView=null,stage=0,paintedToken=null,paintQueued=false;
+    const homeToken=()=>unhatchedHome.active?String(unhatchedHome.identity.tokenId):null;
+    const hasHome=token=>unhatchedHome.previewing||window.battleBrosWorldBridge?.currentTarget?.()?.id===token;
+    function selectProgress(){
+      const token=homeToken();
+      const key=unhatchedHome.previewing?'preview':token&&hatchScope
+        ?`${hatchScope.chainId}:${hatchScope.deploymentId.toLowerCase()}:${window.__battleBrosPublicData?.wallet?.instanceId??'chain'}:${token}`:null;
+      progress.select(key&&('battlebros:hatch-home.v1:'+key));
+      if(token&&coreView?.tokenId===token&&coreView.hasCore)progress.mark('core');
+    }
+    function evaluateChecklist(){
+      return checklist.evaluate({size:GRID,getCell:getWorldCell,blocksSpawn:unhatchedHome.spawnFootprintContains,...progress.read()});
+    }
+    function paintChecklist(){
+      selectProgress();
+      const token=homeToken();
+      const loaded=token&&hasHome(token);
+      stage=loaded?evaluateChecklist():0;
+      if(paintedToken!==token){
+        localSaveStatus.textContent='';
+        if(review.kind==='hatch')review.close(false);
+      }
+      paintedToken=token;
+      const saved=stage===checklist.saveStep&&window.battleBrosHatchHomeSaved?.(token);
+      const draft=unhatchedHome.getDraft();
+      const yieldStep=steps.length-1;
+      let current=stage;
+      let hatchYield=null;
+      if(saved){
+        current++;
+        if(draft&&!BattleBrosUnhatchedHome.validate(draft)){
+          current++;
+          hatchYield=window.battleBrosHatchYield?.(token);
+          if(hatchYield?.enough)current++;
+        }
+      }
+      yieldStatus.hidden=current<yieldStep;
+      yieldStatus.textContent=yieldStatus.hidden?'':hatchYield?.available==null?'Confirmed yield is unavailable. Refresh hatch status.'
+        :`Available yield ${hatchYield.available} stETH · Required ${hatchYield.required} stETH`;
+      for(const [i,item] of steps.entries()){
+        item.dataset.complete=String(i<current);
+        item.setAttribute('aria-current',i===current?'step':'false');
+      }
+      defaultInstruction=!loaded?'Connect the owning wallet and open this BRO’s Home to get started.'
+        :current===steps.length?'Your BRO is ready. Choose Hatch to confirm with your wallet.'
+        :unhatchedHome.previewing&&stage===checklist.saveStep?'Home setup is complete. In a live Home, you’ll sign a world save before choosing your BRO and checking hatch yield.'
+        :checklist.steps[current][1];
+      paintHint();
+      document.dispatchEvent(new CustomEvent('battlebros:hatch-readiness'));
+    }
+    function scheduleChecklist(){
+      if(paintQueued)return;
+      paintQueued=true;
+      requestAnimationFrame(()=>{paintQueued=false;paintChecklist();});
+    }
     const controls={section:document.getElementById('unhatched-home-controls'),name:document.getElementById('hatch-name'),
       character:document.getElementById('hatch-character'),weights:['attack','defend','counter'].map(lane=>document.getElementById('hatch-'+lane)),
       status:document.getElementById('hatch-draft-status')};
     unhatchedHome=BattleBrosUnhatchedHome.create(THREE,{
-      controls,storage,group:worldGroup,onRefresh:placeOutsideUnhatchedCube,
+      controls,storage,group:worldGroup,onDraftChange:()=>{localSaveStatus.textContent='';scheduleChecklist();},
+      onRefresh:()=>{placeOutsideUnhatchedCube();scheduleChecklist();},
       makeCube:()=>createTransportCube.createModel(THREE,getBoxGeometry),
       characterSize:()=>baseBattleBroPrototype?Math.max(...new THREE.Box3().setFromObject(baseBattleBroPrototype).getSize(new THREE.Vector3()).toArray())+1:4.4,
       isHome:()=>!explorationActive,
@@ -42219,31 +42646,74 @@ function neighborStarVector(edge, index) {
         if(active) {
           if(battleArenaView.active)exitBattleArena();
           if(trainingAppearance.active)leaveTrainingAppearance(false);
-          cancelFPWarp();
-          if(explorationActive)switchFPWorld(false);
           if(flight.active)setCameraMode('perspective');
-          resetTransportCube(false);transportHomePlacement=null;
           const root=baseBattleBroPrototype;
           if(root){
-            unhatchedHiddenActor={root,visible:root.visible,fieldVisible:root.userData.looseRocks?.orbitField?.visible};
+            const home=transportHomePlacement?.root===root?transportHomePlacement:null;
+            unhatchedHiddenActor={root,position:home?.position??root.position.clone(),yaw:home?.yaw??root.rotation.y,
+              visible:root.visible,fieldVisible:root.userData.looseRocks?.orbitField?.visible};
+          }
+          resetTransportCube(explorationActive);transportHomePlacement=null;
+          if(root){
             pauseTransportBattleBro(root);root.visible=false;root.parent?.remove(root);
             if(root.userData.looseRocks?.orbitField)root.userData.looseRocks.orbitField.visible=false;
           }
         } else if(unhatchedHiddenActor) {
           const saved=unhatchedHiddenActor;unhatchedHiddenActor=null;
           if(saved.root===baseBattleBroPrototype){
-            const root=saved.root;root.visible=saved.visible;worldGroup.add(root);bindTransportBattleBro(root);
-            const field=root.userData.looseRocks?.orbitField;if(field)field.visible=saved.fieldVisible??true;
+            saved.root.visible=saved.visible;
+            transportHomePlacement=saved;
+            restoreHomeTransportBattleBro();
           }
         }
+        if(typeof syncFPTools==='function')syncFPTools();
       }
     });
-    window.updateUnhatchedHome=(model,scope)=>unhatchedHome.update(model,scope);
+    window.battleBrosHatchHome={
+      refreshChecklist:scheduleChecklist,
+      updateCore(view){
+        coreView=view;
+        if(unhatchedHome.active){selectProgress();scheduleChecklist();}
+      },
+      recordPreviewCore(){
+        if(!unhatchedHome.previewing)return;
+        selectProgress();if(progress.mark('core'))scheduleChecklist();
+      },
+      recordTerrain(x,z){
+        const token=homeToken();
+        if(!token||!hasHome(token)||explorationActive||isOutsideHomeGrid(x,z))return;
+        selectProgress();if(progress.mark('terrain'))scheduleChecklist();
+      },
+      readyDraft(tokenId,recheck=false){
+        if(unhatchedHome.previewing||homeToken()!==tokenId||!window.battleBrosWorldBridge?.matches({kind:'home',id:tokenId}))return null;
+        if(recheck)selectProgress();
+        const completed=recheck?evaluateChecklist():paintedToken===tokenId?stage:0;
+        const draft=unhatchedHome.getDraft();
+        if(completed!==checklist.saveStep||!draft||BattleBrosUnhatchedHome.validate(draft))return null;
+        return {name:draft.name,kind:BattleBrosUnhatchedHome.CHARACTERS.indexOf(draft.character),training:BattleBrosUnhatchedHome.weights(draft.weights)};
+      },
+    };
+    window.updateUnhatchedHome=(model,scope)=>{
+      hatchScope=scope;
+      unhatchedHome.update(model,scope);
+      scheduleChecklist();
+    };
+    document.addEventListener('battlebros:world-edited',()=>{if(unhatchedHome.active)scheduleChecklist();});
+    document.getElementById('hatch-save-draft').addEventListener('click',()=>{
+      const token=homeToken();
+      if(!token)return;
+      selectProgress();
+      const choicesSaved=unhatchedHome.saveDraft(),progressSaved=progress.save();
+      const homeSaved=!unhatchedHome.previewing&&hasHome(token)?window.battleBrosSaveHatchHomeDraft?.(token):undefined;
+      localSaveStatus.textContent=choicesSaved&&progressSaved&&homeSaved!==false?'Draft saved on this device.'
+        :'Some progress could not be saved on this device. Keep this tab open.';
+    });
     window.refreshUnhatchedHome=()=>unhatchedHome.refresh();
     window.unhatchedHomeOccupiesCell=(x,z)=>unhatchedHome.occupies(x,z);
     const previewButton=document.getElementById('unhatched-preview-toggle');
     previewButton.addEventListener('click',()=>{
       unhatchedHome.setPreview(!unhatchedHome.previewing);
+      scheduleChecklist();
       previewButton.textContent=unhatchedHome.previewing?'Exit unhatched preview':'Test unhatched mode';
       previewButton.setAttribute('aria-pressed',String(unhatchedHome.previewing));
       document.getElementById('unhatched-preview-status').hidden=!unhatchedHome.previewing;
@@ -42252,10 +42722,73 @@ function neighborStarVector(edge, index) {
     document.getElementById('hatch-refresh').addEventListener('click',async event=>{
       event.currentTarget.disabled=true;
       const button=event.currentTarget;
-      try{await hydrateBattleBrosReadModel();}finally{button.disabled=false;}
+      try{
+        if(window.battleBrosRefreshHatch)await window.battleBrosRefreshHatch();
+        else await hydrateBattleBrosReadModel();
+      }finally{button.disabled=false;}
     });
     controls.section.addEventListener('keydown',event=>event.stopPropagation());
     controls.section.addEventListener('focusin',()=>{fpKeys.clear();if(document.pointerLockElement)document.exitPointerLock?.();});
+  }
+
+  function setupNeedReview(onDismiss) {
+    const popup=document.getElementById('need-review-popup');
+    const title=document.getElementById('need-review-title');
+    const closeButton=document.getElementById('need-review-close');
+    const portrait=document.getElementById('need-review-astronaut');
+    const tutorial=['hatch-home-instruction','hatch-review-details'].map(id=>document.getElementById(id));
+    const activity=['need-review-description','need-review-activity'].map(id=>document.getElementById(id));
+    let kind=null,getTrigger;
+    function close(restoreFocus=true){
+      if(!kind)return;
+      kind=null;popup.hidden=true;onDismiss();
+      if(restoreFocus)getTrigger()?.focus();
+      getTrigger=null;
+    }
+    closeButton.addEventListener('click',()=>close());
+    popup.addEventListener('keydown',event=>{
+      event.stopPropagation();
+      if(event.key==='Escape')close();
+    });
+    for(const type of ['keyup','pointerdown','pointerup','mousedown','mouseup','click','dblclick','wheel']){
+      popup.addEventListener(type,event=>event.stopPropagation());
+    }
+    popup.addEventListener('focusin',()=>{fpKeys.clear();if(document.pointerLockElement)document.exitPointerLock?.();});
+    return window.battleBrosNeedReview={
+      get kind(){return kind;},close,
+      open(nextKind,heading,trigger){
+        if(kind!==nextKind)close(false);
+        kind=nextKind;getTrigger=trigger;
+        title.textContent=heading;
+        for(const node of tutorial)node.hidden=kind!=='hatch';
+        for(const node of activity)node.hidden=kind!=='activity';
+        popup.hidden=false;
+        drawNeedAstronaut(portrait);
+        closeButton.focus();
+      },
+    };
+  }
+
+  function drawNeedAstronaut(canvas) {
+    if(canvas.dataset.rendered)return;
+    const context=canvas.getContext('2d');
+    if(!context)return;
+    const previews=ensureThumbRenderer();
+    const scene=new THREE.Scene();
+    const {root,arm,materials}=BattleBrosAstronautGuide.create(THREE,getBoxGeometry(1,1,1));
+    arm.rotation.z=2.3;root.rotation.y=-.18;
+    scene.add(root,new THREE.HemisphereLight(0xfff5dc,0x435b4b,1.4));
+    const sun=new THREE.DirectionalLight(0xffe8bb,1.8);
+    sun.position.set(-3,5,4);scene.add(sun);
+    const camera=new THREE.OrthographicCamera(-.65,.65,.65,-.65,.1,10);
+    camera.position.set(-.9,1.25,2.6);camera.lookAt(0,.5,0);
+    try{
+      previews.setSize(THUMB_SIZE,THUMB_SIZE,false);
+      previews.render(scene,camera);
+      canvas.width=previews.domElement.width;canvas.height=previews.domElement.height;
+      context.drawImage(previews.domElement,0,0);
+      canvas.dataset.rendered='true';
+    }finally{for(const material of materials)material.dispose();}
   }
 
   // -------- boot --------
@@ -42323,7 +42856,7 @@ function neighborStarVector(edge, index) {
   };
   const MINIMAP_FALLBACK_COLORS = {
     grass: 0x9ec74b,
-    path:  0xe8d5a8,
+    path:  0x8798ae,
     dirt:  0x62473d,
     water: 0x3a8fcc,
     stone: 0x8f8a82,
@@ -43402,6 +43935,7 @@ function neighborStarVector(edge, index) {
       });
       signedWorldTarget={...target};
       window.syncDefenseWeightVisibility?.();
+      window.refreshUnhatchedHome?.();
       window.__requestMinimapRepaint?.();
     }
   };

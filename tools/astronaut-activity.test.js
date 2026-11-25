@@ -10,7 +10,8 @@ const context = vm.createContext({ THREE, Math, Number,
   M: { habitatShell: material, habitatBand: material, habitatPanel: material, habitatTrim: material, habitatWindow: material },
   getBoxGeometry: (w, h, d) => new THREE.BoxGeometry(w, h, d), worldGroup: new THREE.Group(),
   vehicleFleet: new Map([['test', vehicle]]), buildingWindowObjects: new Set(),
-  fp: { active: false }, crowdPaused: false, crowdCount: 20, activityVehiclesAllowed: () => true,
+  fp: { active: false }, explorationActive: false, crowdPaused: false, crowdCount: 20, crowdSpeedMul: 1,
+  GRID: 8, trainingFacilityOccupiesCell: () => false, activityVehiclesAllowed: () => true,
   isActivityVehicle: () => true, vehicleCellFromWorld: () => ({ inside: true, cellX: 1, cellZ: 1 }),
   isVehicleTraversableCell: () => true, isCellInHomeRenderWindow: () => true,
   vehicleRoadHeightAtCell: () => 0, getWorldCell: () => ({ kind: 'house', buildingType: 'habitat' }),
@@ -18,6 +19,7 @@ const context = vm.createContext({ THREE, Math, Number,
   vehicleVisualScaleForGrid: () => .4,
 });
 vm.runInContext(html.slice(html.indexOf('  function addSlidingBuildingDoor('), html.indexOf('  // Space habitat —')), context);
+vm.runInContext(html.slice(html.indexOf('  function isCrowdWalkableCell('), html.indexOf('  function crowdRouteAround(')), context);
 vm.runInContext(source, context);
 const run = code => vm.runInContext(code, context);
 run('tickAstronauts(0)');
@@ -68,4 +70,62 @@ assert.equal(firstDoor.leaves[1].position.x, .05, 'door closes after return');
 context.buildingWindowObjects.clear();
 run('tickAstronauts(0)');
 assert.equal(run('astronautParts[0].mesh.count'), 0, 'removed buildings leave no crew');
-console.log('astronaut activity: dwell, departure, driving, scale, render window, pool cap and cleanup OK');
+
+const paths = new Map([['1,1', 1], ['2,1', 1], ['2,2', 2], ['2,3', 2], ['2,4', 17], ['2,5', 33], ['2,6', 33], ['6,2', 1], ['6,3', 1]]);
+const highPath = 3.2;
+context.getWorldCell = (x, z) => {
+  const level = paths.get(`${x},${z}`);
+  return { terrain: level ? 'path' : 'stone', terrainFloors: level ?? 1 };
+};
+context.tileLevelForCell = cell => cell.terrainFloors;
+context.vehicleRoadHeightAtCell = (x, z) => (context.getWorldCell(x, z).terrainFloors - 1) * .2;
+context.vehicleCellFromWorld = (x, z) => ({ inside: true, cellX: Math.round(x), cellZ: Math.round(z) });
+const position = () => run('[astronautPose.position.x, astronautPose.position.y, astronautPose.position.z]');
+const advance = frames => run(`for (let i = 0; i < ${frames}; i++) tickAstronauts(.1)`);
+const advanceUntil = condition => {
+  let frames = 0;
+  while (!condition() && frames++ < 240) advance(1);
+  assert.ok(condition(), 'walker reaches the expected point on its route');
+};
+run('astronautPathWalkers = null; tickAstronauts(0)');
+assert.equal(run('astronautParts[0].mesh.count'), 3, 'a 16-level step splits the path');
+assert.equal(run('astronautPathWalkers[0].from.x'), 1, 'start at a path end');
+assert.deepEqual([...run('astronautPathWalkers[1].from.neighbors.map(node => node.z)')], [6], 'the upper route cannot jump down 16 levels');
+context.crowdCount = 1;
+advance(10);
+assert.ok(Math.abs(position()[0] - 1.46) < 1e-6, 'flat walking covers .46 tiles per second');
+context.fp.active = true;
+advance(12);
+assert.equal(run('astronautParts[0].mesh.count'), 0, 'path walkers are hidden in first person');
+assert.equal(run('astronautPathWalkers[0].to.z'), 2, 'walker keeps following the route while hidden');
+context.fp.active = false;
+advance(11);
+assert.equal(run('astronautParts[0].mesh.count'), 1, 'path walkers reappear when leaving first person');
+assert.ok(position()[1] >= .2, 'walker lifts onto the raised path');
+const beforePause = [...position()];
+context.crowdPaused = true;
+advance(5);
+assert.deepEqual([...position()], beforePause, 'crowd pause freezes the path walk');
+context.crowdPaused = false;
+advanceUntil(() => position()[2] >= 3.43);
+assert.ok(position()[1] > highPath, 'upward jump clears the wall before crossing');
+assert.ok(run('astronautPose.rotation.x') > 0, 'jump has a separate airborne pose');
+advanceUntil(() => run('astronautPathWalkers[0].from.z === 4'));
+assert.equal(run('astronautPathWalkers[0].to.z'), 3, 'walker turns back before a 16-level climb');
+assert.ok(Math.abs(position()[1] - highPath) < .01, 'walker lands on top of the tall path');
+advanceUntil(() => position()[2] <= 3.56);
+assert.ok(position()[1] > highPath, 'downward jump clears the rim before descending');
+advanceUntil(() => run('astronautPathWalkers[0].from.z === 3'));
+assert.ok(Math.abs(position()[1] - .2) < .01, 'walker lands on the lower path');
+context.explorationActive = true;
+advance(1);
+assert.equal(run('astronautParts[0].mesh.count'), 0, 'Home path walkers stay out of Endless');
+context.explorationActive = false;
+paths.set('3,2', 2);
+run('astronautPathWalkers = null');
+advanceUntil(() => run('astronautPathWalkers?.[0]?.from.x === 3'));
+assert.equal(run('astronautPathWalkers[0].from.x'), 3, 'walker takes the new branch on the return trip');
+paths.clear();
+run('astronautPathWalkers = null; tickAstronauts(0)');
+assert.equal(run('astronautParts[0].mesh.count'), 0, 'removing paths removes their walkers');
+console.log('astronaut activity: crew, render window, pool cap, and end-to-end path walks passed');

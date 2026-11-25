@@ -97,7 +97,7 @@
     const sun = new T.DirectionalLight(0xffe8bb, 1.8);
     sun.position.set(-3, 5, 4); scene.add(sun);
     const box = new T.BoxGeometry(1,1,1);
-    const materials = [0xd8d9d2,0x354b56,0x8b9993,0x81965b,0x9b8164,0xc4cf8e].map(color => new T.MeshLambertMaterial({color}));
+    const materials = [0x81965b,0x9b8164].map(color => new T.MeshLambertMaterial({color}));
     function cube(parent, material, x,y,z,w,h,d) {
       const mesh = new T.Mesh(box, materials[material]);
       mesh.position.set(x,y,z); mesh.scale.set(w,h,d); parent.add(mesh); return mesh;
@@ -105,21 +105,12 @@
     const island = new T.Group(); scene.add(island);
     for(let x=-2;x<=2;x++) for(let z=-2;z<=2;z++){
       if(Math.abs(x)+Math.abs(z)>3) continue;
-      cube(island,4,x*.43,-.35,z*.43,.43,.5,.43);
-      cube(island,3,x*.43,-.07,z*.43,.43,.10,.43);
+      cube(island,1,x*.43,-.35,z*.43,.43,.5,.43);
+      cube(island,0,x*.43,-.07,z*.43,.43,.10,.43);
     }
-    const bro = new T.Group(); scene.add(bro); bro.scale.setScalar(1.8);
-    // Same block proportions and suit palette as the game's ambient astronauts.
-    cube(bro,0,0,.46,0,.32,.38,.23);
-    cube(bro,0,0,.82,0,.43,.36,.36);
-    cube(bro,1,0,.83,.185,.32,.19,.025);
-    cube(bro,2,0,.49,-.18,.25,.29,.14);
-    cube(bro,0,-.24,.47,0,.12,.34,.13);
-    const arm = new T.Group(); arm.position.set(.24,.61,0); bro.add(arm);
-    cube(arm,0,0,-.14,0,.12,.34,.13);
-    cube(bro,1,-.10,.15,0,.13,.30,.16);
-    cube(bro,1,.10,.15,0,.13,.30,.16);
-    const rock = cube(scene,4,-1,.9,.2,.23,.2,.24);
+    const {root:bro,arm} = BattleBrosAstronautGuide.create(T,box);
+    scene.add(bro); bro.scale.setScalar(1.8);
+    const rock = cube(scene,1,-1,.9,.2,.23,.2,.24);
     rock.rotation.set(.4,.3,.6);
     const juggernautHost = byId('juggernaut-scene');
     // Copy character viewports into local transparent canvases. The WebGL canvas

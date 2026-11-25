@@ -180,6 +180,12 @@ for(const terrain of ['grass','water','lava','sand','snow','stone']) {
  assert(Math.abs(riser.elements[13]+riser.elements[5]/2-(2.2-.18))<1e-6,'Sides meet the shared cap base');
 }
 const shaderMaterial=styledBody.surfaces.get('stone').mesh.material;
+styledTerrain.setCell(1,0,{terrain:'path'});
+styledTerrain.setCell(0,0,{terrain:'path'});
+const pathSurface=styledBody.surfaces.get('path');
+const pathLinkOffset=pathSurface.indices.get('0,0')*4;
+assert.equal(pathSurface.mesh.geometry.attributes.capPathLinks,pathSurface.pathLinks);
+assert.deepEqual(Array.from(pathSurface.pathLinks.array.slice(pathLinkOffset,pathLinkOffset+4)),[0,0,0,1]);
 styled.context.renderVoxelTerrain=false;styled.context.renderTerrainVoxelResolution='12';
 styledTerrain.tick(0,{pos:new THREE.Vector3(0,20,0),grounded:false},.6,null);
 assert.equal(shaderMaterial.userData.capPattern.capPatternEnabled.value,0);

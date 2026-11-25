@@ -16,6 +16,12 @@ try {
   const doc=await publication(),bro=id=>doc.battleBros.find(b=>b.tokenId===String(id));
   assert.equal(doc.battleBros.length,8);
   for(const id of [1,2,3,4,5,6])assert.equal(bro(id).owner.toLowerCase(),player.toLowerCase());
+  assert.deepEqual(bro(1).training,['7000','2000','1000']);
+  assert.deepEqual(bro(2).training,['1000','7000','2000']);
+  assert.deepEqual(bro(8).training,['3400','3300','3300']);
+  assert(BigInt(bro(1).projectedReserves[0])>=10n,'BRO 1 has usable Attack power');
+  assert(BigInt(bro(2).projectedReserves[1])>=10n,'BRO 2 has usable Defend power');
+  assert(bro(8).projectedReserves.every(power=>BigInt(power)>=10n),'BRO 8 has usable power in all three lanes');
   for(const id of [1,2]){assert.equal(bro(id).need.active,true);assert.equal(bro(id).need.activity.type,'care');}
   for(const id of [3,4]){assert.equal(bro(id).level,'2');assert(BigInt(bro(id).xp)>=250n);assert.equal(bro(id).need.active,false);}
   assert.equal(bro(3).locationId,'2');assert.equal(bro(4).locationId,null);

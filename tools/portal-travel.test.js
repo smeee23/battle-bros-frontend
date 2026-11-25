@@ -9,7 +9,7 @@ const home=new THREE.Group(),scene=new THREE.Scene();scene.add(home);
 const fp={active:true,pos:new THREE.Vector3(0,1,0),yaw:.3,pitch:.1};
 const ctx=vm.createContext({EndlessTerritories:require('../assets/endless-territories'),THREE,scene,xrWorldRoot:home,worldGroup:home,GRID:50,TILE:1,DIRT_H:.5,TOP_H:.18,
  BUILDABLE_LAND_Y_OFFSET:-.18,currentSkyBgHex:0,explorationActive:false,TRAINING_FACILITY_SCALE:4.5,
- fp,transporterObjects:new Set(),fpEyeHeight:()=>.6,fpKeys:new Set(['w']),performance:{now:()=>time},window:{innerWidth:800,innerHeight:600},
+ fp,transporterObjects:new Set(),terrainConsumeLocks:new Map(),fpEyeHeight:()=>.6,fpKeys:new Set(['w']),performance:{now:()=>time},window:{innerWidth:800,innerHeight:600},
  document:{createElement:()=>({style:{},setAttribute(){},getContext:()=>draw}),body:{appendChild(){}}},
  terrainRiseForLevel:n=>(n-1)*.2,terrainLevelForCell:c=>c?.terrainFloors||1,
  applyDistanceMistSettings(){},leaveExcavation(){},resetTransportCube(){},
@@ -54,13 +54,18 @@ ctx.api.fpJourney.previous=null;
 place(2);fp.pos.y=4;ctx.tickFPJourney(.016);place(-2);fp.pos.y=4;ctx.tickFPJourney(.016);
 assert.equal(ctx.api.fpJourney.warp,0,'Passing above the roof does not teleport');
 ctx.api.fpJourney.previous=null;
+ctx.isHomeBroUnhatched=()=>true;
+const incubationCube=new THREE.Group();home.add(incubationCube);
+ctx.window.refreshUnhatchedHome=()=>{incubationCube.visible=!ctx.explorationActive;};
 place(2);ctx.tickFPJourney(.016);place(.8);ctx.tickFPJourney(.016);
-assert(ctx.api.fpJourney.warp>0);assert(!ctx.explorationActive,'Warp begins on home');
-ctx.tickFPJourney(.7);assert(ctx.explorationActive,'World switches during the existing wormhole effect');
+assert(ctx.api.fpJourney.warp>0,'An unhatched BRO can start the Home transporter');assert(!ctx.explorationActive,'Warp begins on home');
+ctx.tickFPJourney(.7);assert(ctx.explorationActive,'World switches during the wormhole effect before hatching');
+assert(!incubationCube.visible);
 assert.equal(ctx.fpKeys.size,0,'No held movement carries through');
 ctx.tickFPJourney(.7);assert.equal(ctx.api.fpJourney.warp,0);assert(ctx.api.fpJourney.overlay.hidden);
 // Player-built transporters share the entry test, including transforms and raised terrain.
-ctx.switchFPWorld(false);ctx.api.fpJourney.previous=null;
+ctx.switchFPWorld(false);ctx.api.fpJourney.previous=null;assert(incubationCube.visible,'The incubation cube is visible again at Home');
+ctx.isHomeBroUnhatched=()=>false;
 const built=new THREE.Group();built.position.set(4,2,-3);built.rotation.y=.7;built.scale.setScalar(1.7);
 built.userData={kind:'house',buildingType:'transporter'};home.add(built);ctx.transporterObjects.add(built);built.updateWorldMatrix(true,false);
 const builtPlace=depth=>{const q=built.localToWorld(new THREE.Vector3(.3,0,depth));fp.pos.copy(q);fp.pos.y+=.6;};
@@ -74,24 +79,27 @@ console.log('portal travel: home provider, boundaries, transporter entry/transfo
 // Exercise the real entry/exit functions, including direct testing-mode switches.
 Object.assign(ctx,{FP_FOV:55,FP_NEAR:.02,PERS_FOV_DEFAULT:50,PERS_NEAR_DEFAULT:.1,
  persCam:{updateProjectionMatrix(){}},renderer:{domElement:{}},excavation:{equipped:'hands'},
- fpToolMenu:{hidden:true},fpToolsToggle:{setAttribute(){}}});
+ fpToolMenu:{hidden:true,querySelector:selector=>selector.includes('data-tool')?cubeOption:null},fpToolsToggle:{setAttribute(){}}});
 ctx.document.body.classList={add(){},remove(){}};
 const walkElements=new Map();ctx.document.getElementById=id=>{if(!walkElements.has(id))walkElements.set(id,{hidden:true});return walkElements.get(id);};
+const cubeOption=ctx.document.getElementById('cube-option');
 vm.runInContext('let minimapState=null;\n'+section('  function syncMinimapVisibility()', '  function requestMinimapRepaint()'),ctx);
 ctx.trainingAppearance={active:false};ctx.practiceBattle={active:false};ctx.equipExcavationTool=tool=>{ctx.excavation.equipped=tool;};
 const toolAccess=html.indexOf('  function fpToolsAvailable()');
-vm.runInContext(html.slice(toolAccess,html.indexOf('\n',toolAccess))
- +section('  function syncFPTools()', '  function excavationWithinReach('),ctx);
+vm.runInContext(html.slice(toolAccess,html.indexOf('  const EXCAVATION_TUNING',toolAccess))
+ +section('  function syncFPTools(', '  function excavationWithinReach('),ctx);
 vm.runInContext(section('  function enterFP(',"  document.addEventListener('pointerlockchange'"),ctx);
 ctx.exitFP();ctx.enterFP();assert(fp.active && !ctx.explorationActive,'Normal first person starts at home');
-assert(walkElements.get('fp-tools').hidden,'Home entry hides walking tools');
+assert(!walkElements.get('fp-tools').hidden&&cubeOption.disabled,'Home entry shows walking tools with a disabled cube');
 ctx.enterFP({world:'other'});assert(ctx.explorationActive,'Testing view switches directly to endless');
 assert(!walkElements.get('minimap-wrap').hidden,'Endless activation shows the minimap without a repaint');
-assert(!walkElements.get('fp-tools').hidden,'Other-world entry shows walking tools');ctx.excavation.equipped='axe';ctx.fpToolMenu.hidden=false;
+assert(!walkElements.get('fp-tools').hidden&&!cubeOption.disabled,'Other-world entry enables the cube');
+ctx.excavation.equipped='axe';ctx.fpToolMenu.hidden=false;
 ctx.enterFP({world:'home'});assert(!ctx.explorationActive && fp.active,'Testing view switches directly home');
-assert(walkElements.get('fp-tools').hidden&&ctx.fpToolMenu.hidden);assert.equal(ctx.excavation.equipped,'hands');
+assert(!walkElements.get('fp-tools').hidden&&!ctx.fpToolMenu.hidden&&cubeOption.disabled);assert.equal(ctx.excavation.equipped,'hands');
 ctx.enterFP({world:'other'});ctx.exitFP();assert(!ctx.explorationActive && home.visible,'Exit restores home visibility');
 assert(walkElements.get('minimap-wrap').hidden,'Direct exit hides minimap without needing a repaint');
+assert(walkElements.get('fp-tools').hidden,'Leaving first person hides walking tools');
 ctx.enterFP();assert(!ctx.explorationActive && fp.pos.x===0,'Fresh entry resets to home center');
 console.log('portal travel: actual first-person entry, testing modes, exit and re-entry OK');
 // H returns home without releasing or reacquiring capture; mouse-look works immediately.
@@ -102,7 +110,10 @@ ctx.trainingAppearance={active:false};ctx.flight={active:false};ctx.markCameraMo
 let lockRequests=0;
 ctx.renderer.domElement.requestPointerLock=()=>{lockRequests++;};
 vm.runInContext(section("  document.addEventListener('pointerlockchange'",'  function tickFP('),ctx);
+ctx.isHomeBroUnhatched=()=>true;
 ctx.enterFP({world:'other'});
+assert(ctx.explorationActive,'Unhatched players can walk directly in Endless');
+assert(!walkElements.get('fp-tools').hidden,'An unhatched BRO has access to Endless tools');
 ctx.document.pointerLockElement=ctx.renderer.domElement;
 const homePose={...ctx.api.fpJourney.home};
 ctx.api.fpJourney.warp=.8;
@@ -113,7 +124,7 @@ pressHome();
 assert(!ctx.explorationActive && fp.active,'H returns home in first-person mode');
 assert.equal(fp.pos.x,homePose.x);assert.equal(fp.pos.z,homePose.z);
 assert.equal(ctx.api.fpJourney.warp,0,'H cancels any unfinished warp');
-assert(walkElements.get('fp-tools').hidden,'H return also hides walking tools');
+assert(!walkElements.get('fp-tools').hidden&&cubeOption.disabled,'H return keeps walking tools visible and disables the cube');
 assert.equal(ctx.document.pointerLockElement,ctx.renderer.domElement,'H retains pointer lock');
 assert.equal(lockRequests,0,'H needs no new capture request or click');
 const beforeLook=fp.yaw;
@@ -121,6 +132,7 @@ inputHandlers.mousemove({movementX:20,movementY:0});
 assert(Math.abs(fp.yaw-(beforeLook-.044))<1e-12,'Mouse-look responds immediately after returning home');
 pressHome();assert(fp.active && !ctx.explorationActive,'H at home does not exit first person');
 ctx.exitFP();pressHome();assert(!fp.active,'H outside first person does not enter it');
+ctx.isHomeBroUnhatched=()=>false;
 console.log('portal travel: H preserves capture, restores home, cancels warp and immediately accepts mouse-look OK');
 
 // Both native pointer unlock and Escape leave every walking world, even mid-warp.
@@ -156,7 +168,7 @@ console.log('Territory portal: contract-ID arrival, correct ground, Home return,
 
 // Exercise the paused lookup form with a territory ID beyond Number precision.
 (async()=>{
- const entry=html.slice(html.indexOf("  const territorySearch=document.getElementById"),html.indexOf('  function syncFPTools(){'));
+ const entry=html.slice(html.indexOf("  const territorySearch=document.getElementById"),html.indexOf('  function syncFPTools('));
  const elements=new Map();
  for(const id of ['search','id','find','visit','result']){
   elements.set('fp-territory-'+id,{hidden:true,addEventListener(event,fn){this[event]=fn;}});
@@ -184,5 +196,24 @@ console.log('Territory portal: contract-ID arrival, correct ground, Home return,
  assert.deepEqual(placed,[location.locationId]);
  assert.deepEqual(player.pos.toArray(),[24,1.5,48]);
  assert(player.grounded&&player.vy===0&&resumed,'Visit safely resumes from the destination');
- console.log('Paused territory lookup handles unavailable data, missing IDs and exact-ID visits.');
+
+ // Use the real transition and terrain when looking up a different territory from Home.
+ const lookupElement=ctx.document.getElementById;
+ ctx.document.getElementById=id=>elements.get(id)??lookupElement(id);
+ const confirmed={...location,enabled:false,pendingChallengeId:'0'};
+ const publication={snapshot:{timestamp:'1'},battleBros:[],locations:[...ctx.endlessTerritories.publication.locations,confirmed]};
+ ctx.endlessTerritories={publication,refresh:async()=>publication,location:id=>publication.locations.find(entry=>entry.locationId===id),opportunity:()=>({reason:'Cooldown'})};
+ ctx.window.__battleBrosReadModel={territory:'5'};
+ ctx.toggleFPToolMenu=open=>{ctx.fpToolMenu.hidden=!open;};
+ vm.runInContext(entry,ctx);
+ ctx.fpToolMenu.hidden=false;fp.pos.set(2,1,4);fp.yaw=.45;fp.pitch=-.2;ctx.api.fpJourney.warp=.2;
+ await submit();assert(!visit.hidden&&!ctx.explorationActive,'Home lookup shows Visit without leaving Home');
+ visit.click();
+ const target=ctx.api.explorationTerrain.territoryArrival(location.locationId,.6);
+ assert(ctx.explorationActive&&ctx.fpToolMenu.hidden&&target);
+ assert.deepEqual(fp.pos.toArray(),[target.x,target.y,target.z],'Home Visit arrives directly at the requested territory');
+ assert.equal(ctx.api.fpJourney.warp,0,'Direct travel cancels pending portal animation');
+ pressHome();assert(!ctx.explorationActive);
+ assert.deepEqual([fp.pos.x,fp.pos.z,fp.yaw,fp.pitch],[2,4,.45,-.2],'H restores the position and view from before Home Visit');
+ console.log('Paused territory lookup handles unavailable data, missing IDs, and exact-ID visits from Home and Endless World.');
 })().catch(error=>{console.error(error);process.exitCode=1;});
