@@ -13,6 +13,10 @@ function setup(){
  vm.runInContext(source.replace('return {group,getCell,','return {test:{islands,contact,simulate,celestialHeight,CELESTIAL},group,getCell,')+'\nthis.terrain=explorationTerrain;',context);
  return {terrain:context.terrain,scene,xrWorldRoot,context};
 }
+function settleStreaming(terrain,player){
+ for(let i=0;i<1000&&terrain.diagnostics().pending;i++)terrain.tick(0,player,.6,null);
+ assert.equal(terrain.diagnostics().pending,0,'All streaming work completes on the existing tick');
+}
 const {terrain,scene,xrWorldRoot,context}=setup();
 terrain.activate();assert(!xrWorldRoot.visible && terrain.group.visible);
 let stats=terrain.diagnostics();
@@ -39,6 +43,22 @@ for(const root of terrain.group.children.filter(c=>c.name.startsWith('floating-f
  const hull=root.getObjectByName('fractured-rock-underside');assert(hull.geometry.attributes.position.count>0);
  hull.geometry.computeBoundingBox();assert(hull.geometry.boundingBox.min.y < -3,'Tapered depth below the shared plane');
 }
+const view=new THREE.PerspectiveCamera(55,16/9,.02,1100);
+view.position.set(0,3,0);view.lookAt(0,3,-1);
+const southern=[...terrain.test.islands.values()].find(body=>body.site.sx===0&&body.site.sz===-2&&!body.site.sky);
+const southernPoint=terrain.cellToWorld(southern.entries[0].x,southern.entries[0].z);
+const groundBefore=terrain.groundYAt(southernPoint.x,southernPoint.z);
+const marker=new THREE.Group();southern.root.add(marker);
+terrain.updateRenderVisibility(view);
+assert(southern.scenery.visible,'Scenery in the main camera view is submitted');
+const shown=[...terrain.test.islands.values()].filter(body=>body.scenery.visible).length;
+assert(shown>0&&shown<terrain.test.islands.size,'The render cull skips offscreen islands');
+view.lookAt(0,3,1);terrain.updateRenderVisibility(view);
+assert(!southern.scenery.visible,'Turning around hides the offscreen scenery group');
+assert(southern.root.visible&&marker.visible&&marker.parent===southern.root,'Territory markers stay available independently of terrain rendering');
+assert.equal(terrain.groundYAt(southernPoint.x,southernPoint.z),groundBefore,'Culling leaves collision in place');
+terrain.updateRenderVisibility(view,true);
+assert(southern.scenery.visible,'XR can render scenery for both eye cameras');
 const original=terrain.getCell(0,0);assert(original && !original.kind);assert(terrain.canExcavate(0,0));
 let solid=0,voids=0;const shores=[];
 for(let x=-24;x<24;x++)for(let z=-24;z<24;z++){
@@ -66,13 +86,30 @@ assert.deepEqual(JSON.parse(JSON.stringify(terrain.worldToCell(after.x,after.z))
 assert.equal(terrain.groundYAt(after.x,after.z),.2,'Collision agrees with edited moving surface');
 player.pos.y=-30;player.grounded=false;terrain.tick(1/30,player,.6,pet);
 assert(player.grounded && Number.isFinite(player.pos.y)&&player.pos.y>0,'Void fall recovers onto last safe island');
-const old=terrain.group.getObjectByName('fractured-rock-underside');let disposed=false;old.geometry.addEventListener('dispose',()=>disposed=true);
-terrain.ensureAround(1000,1000);assert(disposed,'Eviction disposes island-specific GPU geometry');
+
+// The next strip is queued before crossing, and a slow frame can leave a build unfinished.
+const nearBoundary={pos:new THREE.Vector3(6.5,20,0),grounded:false};
+const ahead=()=>[...terrain.test.islands.values()].find(body=>body.site.sx===3&&body.site.sz===0&&!body.site.sky);
+terrain.ensureAround(nearBoundary.pos.x,nearBoundary.pos.z);
+assert(!ahead()&&terrain.diagnostics().pending>0,'Approaching the edge queues the next strip without building it synchronously');
+let elapsed=0;context.performance={now:()=>++elapsed};
+terrain.tick(0,nearBoundary,.6,null);
+assert(!ahead()&&terrain.diagnostics().pending>0,'A small frame budget leaves island work queued');
+assert.equal(terrain.groundYAt(72.5,.5),-Infinity,'Unfinished islands do not provide invisible ground');
+delete context.performance;
+settleStreaming(terrain,nearBoundary);
+const prefetched=ahead();assert(prefetched);
+const {x:aheadX,z:aheadZ}=prefetched.entries[0];
+const aheadPoint=terrain.cellToWorld(aheadX,aheadZ,prefetched.site.id);
+assert(Number.isFinite(terrain.groundYAt(aheadPoint.x,aheadPoint.z))&&prefetched.root.parent===terrain.group,'Ground collision and rendering become available together');
+terrain.ensureAround(12.5,0);assert.equal(ahead(),prefetched,'Crossing keeps the already streamed island');
+const old=terrain.group.getObjectByName('fractured-rock-underside'),oldRoot=old.parent.parent;
+let disposed=false;old.geometry.addEventListener('dispose',()=>disposed=true);
+terrain.ensureAround(1000,1000);assert(!oldRoot.parent&&!disposed,'Eviction detaches the island before GPU cleanup');
 assert(terrain.diagnostics().islands<=100);
 assert(terrain.diagnostics().pending>0,'Distant arrivals build progressively');
 const remote={pos:new THREE.Vector3(1000,20,1000),grounded:false};
-for(let i=0;i<100&&terrain.diagnostics().pending;i++)terrain.tick(0,remote,.6,null);
-assert.equal(terrain.diagnostics().pending,0,'Progressive streaming completes on the existing tick');
+settleStreaming(terrain,remote);assert(disposed,'Streaming releases detached GPU geometry');
 assert.equal(ringSystem.position.x,remote.pos.x);
 assert.equal(ringSystem.position.z,remote.pos.z);
 assert(ringSystem.position.y>0&&ringSystem.position.y<remote.pos.y*.35,'Partial compensation preserves real altitude change');
@@ -88,7 +125,7 @@ stats=terrain.diagnostics();assert(stats.islands<=100&&stats.sites<200&&stats.ce
 terrain.deactivate();assert(xrWorldRoot.visible&&!terrain.group.visible);
 terrain.activate();assert.equal(terrain.getCell(0,0).terrainFloors,2,'Mode switches preserve edits');
 const returned={pos:new THREE.Vector3(0,20,0),grounded:false};
-for(let i=0;i<100&&terrain.diagnostics().pending;i++)terrain.tick(0,returned,.6,null);
+settleStreaming(terrain,returned);
 const other=setup().terrain;
 for(const [x,z] of [[10,10],[47,-50],[1004,1001],[-505,912]])assert.equal(JSON.stringify(terrain.getCell(x,z)),JSON.stringify(other.getCell(x,z)),'Deterministic fragments at arbitrary coordinates');
 // Force two real polygon bodies into gentle approach, then exercise the solver.
@@ -131,11 +168,11 @@ assert([...sandWorld.plants.keys()].every(kind=>['bush','tuft','flower'].include
 for(const biome of ['LAVA','ICE'])assert.equal(vegetationCounts.get(biome).plants.size,0,'Other biomes preserve their scenery');
 regional.ensureAround(0,0);
 const standing={pos:new THREE.Vector3(0,20,0),grounded:false};
-while(regional.diagnostics().pending)regional.tick(0,standing,.6,null);
+settleStreaming(regional,standing);
 let land=regional.test.islands.get(regional.getCell(0,0).islandId);
 const vegetationBody=[...regional.test.islands.values()].find(b=>b.vegetation.size),plantEntry=vegetationBody.entries.find(({x,z})=>regional.getCell(x,z).vegetation);
 const plantedCell=regional.getCell(plantEntry.x,plantEntry.z),plantKind=plantedCell.vegetation,batch=vegetationBody.vegetation.get(plantKind);
-assert(batch.isInstancedMesh&&batch.parent===vegetationBody.root,'Plants share the drifting island transform');
+assert(batch.isInstancedMesh&&batch.parent===vegetationBody.scenery&&vegetationBody.scenery.parent===vegetationBody.root,'Plants share the drifting island transform');
 assert(batch.material.vertexColors&&batch.geometry.attributes.color,'Alien colors share one batched material');
 assert(vegetationBody.vegetation.size<=9,'At most one draw batch per plant kind');
 assert(regional.canExcavate(plantEntry.x,plantEntry.z),'Decorative vegetation keeps mining available');
@@ -160,7 +197,9 @@ const cap=land.surfaces.get('lava'),capMatrix=new THREE.Matrix4();
 cap.mesh.getMatrixAt(cap.indices.get('0,0'),capMatrix);
 assert(Math.abs(capMatrix.elements[13]+.18-.6)<1e-6,'Surface cap matches edited collision top');
 let capDisposed=false;cap.mesh.addEventListener('dispose',()=>capDisposed=true);
-regional.ensureAround(1000,1000);assert(capDisposed,'Streaming disposes regional surface instances');
+regional.ensureAround(1000,1000);
+settleStreaming(regional,{pos:new THREE.Vector3(1000,20,1000),grounded:false});
+assert(capDisposed,'Streaming disposes regional surface instances');
 console.log('endless biomes: broad coherent regions, all four palettes, sky inheritance, edited surfaces and GPU cleanup OK');
 
 const styled=setup(),styledTerrain=styled.terrain;styledTerrain.activate();

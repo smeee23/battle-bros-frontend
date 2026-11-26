@@ -14,6 +14,10 @@ for(const level of [64,65,160,512,1024,4096]){
   assert(Math.abs(center.y+scale.y/2-(level-1)*.2)<1e-4,'Rendered column top agrees with collision');
   assert.equal(body.mesh.count,count,'Height changes do not add geometry instances');
 }
+const view=new THREE.PerspectiveCamera(55,16/9,.02,1100),peak=(4096-1)*.2;
+view.position.set(p.x+10,peak,p.z);view.lookAt(p.x,peak,p.z);
+terrain.updateRenderVisibility(view);
+assert(body.scenery.visible,'Raised columns extend culling bounds immediately to the new peak');
 terrain.deactivate();terrain.activate();
 assert.equal(terrain.getCell(x,z).terrainFloors,4096,'Tall edits survive re-entry');
 const sky=terrain.test.islands.get('0,0:sky'),id=sky.site.id,entry=sky.entries[0];

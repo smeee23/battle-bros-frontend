@@ -8,7 +8,8 @@ const documentFor=ids=>({snapshot:{timestamp:'100'},locations:ids.map(location),
 const initial=documentFor(['1','2','3','4']);
 function stream(terrain,point){
  const player={pos:new THREE.Vector3(point.x,point.y??10,point.z),grounded:false};
- for(let i=0;i<100&&terrain.diagnostics().pending;i++)terrain.tick(0,player,.6,null);
+ for(let i=0;i<1000&&terrain.diagnostics().pending;i++)terrain.tick(0,player,.6,null);
+ assert.equal(terrain.diagnostics().pending,0,'The streaming queue finishes before testing territory placement');
 }
 function setup(){
  const scene=new THREE.Scene(),xrWorldRoot=new THREE.Group();scene.add(xrWorldRoot);
@@ -17,7 +18,7 @@ function setup(){
  applyDistanceMistSettings(){}});
  require('../tools/terrain-render-fixture')(context,html);
  // Inspect the actual solver without adding a production mutation/debug API.
- vm.runInContext(source.replace('return {group,getCell,','return {test:{islands,contact,simulate,celestialHeight,CELESTIAL},group,getCell,')+'\nthis.terrain=explorationTerrain;',context);
+ vm.runInContext(source.replace('return {group,getCell,','return {test:{islands,territoryRebuilds,contact,simulate,celestialHeight,CELESTIAL},group,getCell,')+'\nthis.terrain=explorationTerrain;',context);
  return {terrain:context.terrain,scene,xrWorldRoot,context};
 }
 
@@ -41,6 +42,42 @@ assert.equal(fresh.terrain.activate('1'),null);
 assert(!fresh.terrain.group.visible,'Unknown defended territories do not fall back to the origin');
 assert(fresh.terrain.activate());
 assert.equal([...fresh.terrain.territoryBodies()].length,0,'Missing publication leaves scenery');
+const origin={x:.5,y:10,z:.5};
+stream(fresh.terrain,origin);
+const unrelatedCell=fresh.terrain.getCell(0,0);
+fresh.terrain.placeNearbyTerritories(origin,initial);
+assert.equal(fresh.terrain.getCell(0,0),unrelatedCell,'Assigning territories preserves unrelated cached cells');
+assert.equal([...fresh.terrain.territoryBodies()].length,0,'Background placement queues replacements');
+const job=fresh.terrain.test.territoryRebuilds.values().next().value;
+const {body}=job,{root,hull,scenery,site}=body;
+const x=Math.floor(site.x),z=Math.floor(site.z),point=fresh.terrain.cellToWorld(x,z,site.id);
+const ground=fresh.terrain.groundYAt(point.x,point.z);
+const nativeCell=fresh.terrain.getCell(x,z);
+let timeBudget=0;fresh.context.performance={now:()=>++timeBudget};
+fresh.terrain.tick(0,{pos:new THREE.Vector3(origin.x,origin.y,origin.z),grounded:false},.6,null);
+assert(fresh.terrain.test.territoryRebuilds.has(site.id),'A tight budget leaves the rebuild pending');
+assert.equal(body.scenery,scenery);assert.equal(scenery.parent,root);
+assert.equal(fresh.terrain.getCell(x,z),nativeCell);assert.equal(fresh.terrain.groundYAt(point.x,point.z),ground);
+assert(!fresh.terrain.canExcavate(x,z,site.id),'A reserved landmark is protected while its replacement streams');
+delete fresh.context.performance;
+const standing={pos:new THREE.Vector3(point.x,ground+.6,point.z),grounded:true};
+fresh.terrain.tick(0,standing,.6,null);
+assert.equal(body.scenery,scenery,'The surface stays in place while supporting the player');
+standing.grounded=false;standing.pos.y+=.5;
+fresh.terrain.tick(0,standing,.6,null);
+assert.equal(body.scenery,scenery,'The surface stays in place while the player is landing on it');
+const edit=body.entries.find(cell=>Math.hypot(cell.x+.5-site.x,cell.z+.5-site.z)>3);
+assert(fresh.terrain.setCell(edit.x,edit.z,{terrainFloors:9},site.id),'An edit outside the landmark is allowed during a rebuild');
+stream(fresh.terrain,origin);
+assert.equal(body.root,root);assert.equal(body.hull,hull);assert.equal(body.root.parent,fresh.terrain.group);
+assert.notEqual(body.scenery,scenery);assert.equal(scenery.parent,null);
+assert.equal(body.site.territoryId,job.territoryId);
+assert.equal(fresh.terrain.getCell(edit.x,edit.z).terrainFloors,9,'The replacement retains edits made while queued');
+assert.equal(fresh.terrain.getCell(0,0),unrelatedCell,'Publishing rebuilds preserves unrelated cached cells');
+const terrainMatrix=new THREE.Matrix4();body.mesh.getMatrixAt(body.indices.get(x+','+z),terrainMatrix);
+const top=terrainMatrix.elements[13]+terrainMatrix.elements[5]/2;
+assert(Math.abs(fresh.terrain.groundYAt(point.x,point.z)-top)<1e-6,'Replacement geometry and collision agree');
+console.log('Territory rebuilds: scoped cache updates, budgeted atomic swap, preserved support, hull and edits passed.');
 
 const dynamic=setup(),catalog=documentFor(['1','2','3','4','5','6','9007199254740992','9007199254740993','9']);
 const firstSpawn=dynamic.terrain.activate(null,.6,catalog);
@@ -101,10 +138,11 @@ console.log('Territory arrivals: nearby placement, exploration, lookup, catalog 
  vm.runInContext(residentsSource+'\nthis.territoryAdapter=endlessTerritories;this.residents=explorationResidents;',context);
  let time=0;
  for(const id of ['1','2'])for(let kind=0;kind<4;kind++)for(let level=1;level<=7;level++){
-  doc.locations=['1','2'].map(locationId=>({locationId,enabled:true,pendingChallengeId:'0',occupant:locationId===id?'3':'0',cooldownUntil:'0',minLevel:'1',maxLevel:'0'}));
-  doc.battleBros=[{tokenId:'3',locationId:id,kind:String(kind),level:String(level),active:true}];
   const hasAppearance=kind===0&&level===1;
-  doc.worlds=hasAppearance?[{kind:'appearance',id:'3',revision:'1',path:'worlds/appearance/3/1-published.json'}]:[];
+  doc={...doc,
+   locations:['1','2'].map(locationId=>({locationId,enabled:true,pendingChallengeId:'0',occupant:locationId===id?'3':'0',cooldownUntil:'0',minLevel:'1',maxLevel:'0'})),
+   battleBros:[{tokenId:'3',locationId:id,kind:String(kind),level:String(level),active:true}],
+   worlds:hasAppearance?[{kind:'appearance',id:'3',revision:'1',path:'worlds/appearance/3/1-published.json'}]:[]};
   const arrival=terrain.territoryArrival(id);assert(arrival);
   context.fp.pos.set(arrival.x,arrival.y,arrival.z);
   context.territoryAdapter.refresh();await new Promise(setImmediate);time+=3;

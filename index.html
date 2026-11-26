@@ -3036,6 +3036,7 @@
     display: block;
     width: 168px; height: 168px;
     border-radius: 6px;
+    background: #101522;
     image-rendering: pixelated;
     image-rendering: crisp-edges;
   }
@@ -3054,9 +3055,6 @@
     color: var(--muted);
     font: 9px/1.25 ui-monospace, SFMono-Regular, Menlo, monospace;
     font-variant-numeric: tabular-nums;
-  }
-  .minimap-debug-stats span:last-child {
-    grid-column: 1 / -1;
   }
   
   .minimap-autoexpand {
@@ -4564,8 +4562,6 @@
       <div class="minimap-debug-stats" aria-label="Renderer diagnostics">
         <span id="minimap-calls">Calls 0</span>
         <span id="minimap-triangles">Triangles 0</span>
-        <span id="minimap-meshes">Meshes 0</span>
-        <span id="minimap-objects">Objects 0</span>
       </div>
       <label class="minimap-autoexpand" for="minimap-autoexpand">
         <span>Autoexpand</span>
@@ -4598,6 +4594,8 @@
     #fp-territory-search button { min-height:36px; padding:6px 12px; border:1px solid #ccd2dc; }
     #fp-territory-search button[hidden] { display:none; }
     #fp-territory-search p { margin:6px 0 0; }
+    #fp-tool-menu #fp-minimap-terrain { align-self:flex-start; min-height:36px; margin-top:10px; padding:6px 12px; border:1px solid #ccd2dc; }
+    #fp-tool-menu #fp-minimap-terrain[hidden] { display:none; }
     #fp-tool-menu button:hover:not(:disabled) { background:#ffffffa8; }
     #fp-tool-menu button[aria-pressed="true"] { background:#ffffffd1; border-color:var(--accent); box-shadow:0 1px 2px #141e320f; }
     #fp-tool-menu button[data-tool]:disabled { opacity:.5; filter:grayscale(1); cursor:not-allowed; }
@@ -4620,6 +4618,7 @@
         </div>
         <p id="fp-territory-result" role="status"></p>
       </form>
+      <button id="fp-minimap-terrain" type="button" aria-label="Minimap terrain" aria-pressed="true" hidden>Minimap terrain · On</button>
     </div>
     <button id="fp-tools-toggle" type="button" aria-controls="fp-tool-menu" aria-expanded="false">Q · Walking tools</button>
   </div>
@@ -6885,6 +6884,7 @@
   function renderScene() {
     renderer.info.reset();
     const xrPresenting = renderer.xr && renderer.xr.isPresenting;
+    if(explorationActive)explorationTerrain.updateRenderVisibility(camera,xrPresenting);
     const usePixelation = renderPixelSize > 1 && !xrPresenting;
     // Shader AA smears pixelated low-res samples and reveals diagonal terrain
     // artifacts. Pixel mode must be nearest-only, regardless of AA slider.
@@ -6997,15 +6997,7 @@
     const m = renderer.info.memory;
     const programs = (renderer.info.programs && renderer.info.programs.length) || 0;
     const ghostQueue = (typeof pendingGhostBoards !== 'undefined') ? pendingGhostBoards.length : 0;
-    const buildingDraws = sampleBuildingDrawCalls();
-    let sceneObjects = 0;
-    let sceneMeshes = 0;
-    if (scene && typeof scene.traverse === 'function') {
-      scene.traverse(o => {
-        sceneObjects++;
-        if (o && o.isMesh) sceneMeshes++;
-      });
-    }
+    const buildingDraws = explorationActive ? [] : sampleBuildingDrawCalls();
     statsOverlay.textContent =
       'fps     ' + fps.toFixed(1) + '\n' +
       'frame   ' + avg.toFixed(2) + 'ms\n' +
@@ -7015,8 +7007,6 @@
       'mats    ' + (typeof fadeMatCache !== 'undefined' ? fadeMatCache.size : '-') + '\n' +
       'progs   ' + programs + '\n' +
       'texs    ' + m.textures + '\n' +
-      'objs    ' + sceneObjects.toLocaleString() + '\n' +
-      'meshes  ' + sceneMeshes.toLocaleString() + '\n' +
       'world   ' + (typeof worldGroup !== 'undefined' ? worldGroup.children.length : 0) + '\n' +
       'ghosts  ' + (typeof ghostBoards !== 'undefined' ? ghostBoards.size : 0) +
         (ghostQueue ? ' (+' + ghostQueue + ')' : '') + '\n' +
@@ -30812,6 +30802,7 @@ function neighborStarVector(edge, index) {
   }
   const explorationTerrain = (() => {
     const SPACING=24, STREAM_RADIUS=2, MAX_DRIFT=2.2, SKY_DRIFT=3.5, STEP=1/30;
+    const STREAM_BUDGET_MS=3, STREAM_CELLS_PER_STEP=12, PREFETCH_DISTANCE=6;
     // Presentation only: retain ground-level angular framing, independent of gameplay scale.
     const CELESTIAL=Object.freeze({scale:4,far:5000,starRadius:4300,innerRadii:Object.freeze([175,300,365,410,450,490,520]),innerHeightOffset:-26,debrisNearGap:140,debrisFadeNear:350,debrisFadeFar:1600,altitudeStart:12,altitudeSoftness:40,altitudeGain:.35});
     let celestialPreviousFar=null;
@@ -30824,8 +30815,12 @@ function neighborStarVector(edge, index) {
     let sessionSpawn=null,lastNeighborhood=null;
     const group=new THREE.Group();group.name='explorationWorld';group.visible=false;scene.add(group);
     const dummy=new THREE.Object3D(),box=new THREE.BoxGeometry(TILE,1,TILE);
-    let centerX=null,centerZ=null,homeWasVisible=true,clock=0,accumulator=0,lastSafe={x:0,z:0};
+    const viewFrustum=new THREE.Frustum(),viewProjection=new THREE.Matrix4(),worldBounds=new THREE.Box3();
+    const plantBounds=new THREE.Box3(),plantCorner=new THREE.Vector3();
+    let centerX=null,centerZ=null,prefetchX=null,prefetchZ=null,homeWasVisible=true,clock=0,accumulator=0,lastSafe={x:0,z:0};
     const surfaceStyles=new Map();
+    const groundNeighborhoods=new Map(), vegetationQueue=new Map(), territoryRebuilds=new Map(), retired=[];
+    let cellCleanup=null;
     let materials=null,starfield=null,ringSystem=null,ringLogo=null,homeBackground=null,pending=[];
     const key=(x,z)=>x+','+z;
     const hash=(x,z,salt=0)=>{
@@ -30859,8 +30854,8 @@ function neighborStarVector(edge, index) {
     }
     const plantKinds=['tuft','tuft','bush','flower','flower','crop','corn','wheat','pumpkin','carrot','sunflower'];
     const desertPlantKinds=['bush','tuft','tuft','flower'];
-    function vegetationForCell(site,x,z) {
-      if(site.territoryId&&Math.hypot(x-site.x,z-site.z)<9)return null;
+    function vegetationForCell(site,x,z,territoryId) {
+      if(territoryId&&Math.hypot(x-site.x,z-site.z)<9)return null;
       // Scenery is visual: keep existing walkable cells, mining and resident routes.
       // Leave the arrival area and its mountain approach clear.
       if(site.sky||Math.hypot(x,z)<7||(Math.abs(x)<2&&z<0&&z>-62))return null;
@@ -30891,31 +30886,48 @@ function neighborStarVector(edge, index) {
       geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
       geometry.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
       geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+      geometry.computeBoundingSphere();
       vegetationGeometries.set(kind,geometry);return geometry;
     }
     function disposeVegetation(body) {
-      for(const mesh of body.vegetation?.values()||[]) {body.root.remove(mesh);mesh.dispose();}
+      for(const mesh of body.vegetation?.values()||[]) {body.scenery.remove(mesh);mesh.dispose();}
     }
-    function buildVegetation(body) {
+    function* vegetationSteps(body) {
       disposeVegetation(body);body.vegetation=new Map();
+      body.vegetationBounds.makeEmpty();
       const buckets=new Map();
+      let count=0;
       for(const {x,z} of body.entries) {
+        if(++count%STREAM_CELLS_PER_STEP===0)yield;
         const cell=getCell(x,z,body.site.sky?body.site.id:undefined);
         if(!cell.vegetation||cell.kind||!['grass','dirt','sand'].includes(cell.terrain))continue;
         if(!buckets.has(cell.vegetation))buckets.set(cell.vegetation,[]);
         buckets.get(cell.vegetation).push({x,z,cell});
       }
       for(const [kind,entries] of buckets) {
-        const mesh=new THREE.InstancedMesh(vegetationGeometry(kind),vegetationMaterial,entries.length);
+        const geometry=vegetationGeometry(kind);
+        const mesh=new THREE.InstancedMesh(geometry,vegetationMaterial,entries.length);
+        const scale=body.site.biome==='DESERT'?.65:1;
+        const radius=(geometry.boundingSphere.radius+geometry.boundingSphere.center.length())*scale;
+        plantBounds.makeEmpty();
         mesh.name='exploration-vegetation-'+kind;mesh.frustumCulled=false;mesh.receiveShadow=true;
         entries.forEach(({x,z,cell},i)=>{
           dummy.position.set(x+.5-body.site.x,columnTop(cell),z+.5-body.site.z);
           dummy.rotation.y=Math.floor(hash(x,z,312)*4)*Math.PI/2;
-          dummy.scale.setScalar(body.site.biome==='DESERT'?.65:1);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);
+          dummy.scale.setScalar(scale);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);
+          plantBounds.expandByPoint(plantCorner.copy(dummy.position).addScalar(-radius));
+          plantBounds.expandByPoint(plantCorner.copy(dummy.position).addScalar(radius));
         });
         dummy.rotation.y=0;dummy.scale.set(1,1,1);
-        mesh.instanceMatrix.needsUpdate=true;body.root.add(mesh);body.vegetation.set(kind,mesh);
+        body.vegetationBounds.union(plantBounds);
+        mesh.instanceMatrix.needsUpdate=true;body.scenery.add(mesh);body.vegetation.set(kind,mesh);
+        yield;
       }
+    }
+    function finishSteps(steps) {
+      let step;
+      do {step=steps.next();} while(!step.done);
+      return step.value;
     }
     function surfaceStyle(terrain,biome) {
       const variant=terrain==='stone'&&biome==='LAVA'?3:0,id=terrain+'|'+variant;
@@ -30979,9 +30991,7 @@ function neighborStarVector(edge, index) {
       for(const seed of nativeSites(sx,sz)) {
         const {part}=seed,id=key(sx,sz)+':'+part;
         if(!sites.has(id))sites.set(id,{...seed,id,biome:biomeAt(sx,sz),style:Math.floor(hash(sx,sz,6+part)*4),
-          depth:4+hash(sx,sz,10)*8,phase:hash(sx,sz,11+part)*Math.PI*2});
-        const territory=territoryLayout?.binding(sx,sz,part);
-        if(territory)sites.get(id).territoryId=territory.id;
+          depth:4+hash(sx,sz,10)*8,phase:hash(sx,sz,11+part)*Math.PI*2,territoryId:territoryLayout?.binding(sx,sz,part)?.id});
         result.push(sites.get(id));
       }
       return result;
@@ -30995,14 +31005,9 @@ function neighborStarVector(edge, index) {
       const minX=sx*SPACING+(sx===0&&sz===0?-8:Math.floor(hash(sx,sz,243)*12)-6);
       const minZ=sz*SPACING+(sx===0&&sz===0?-4:Math.floor(hash(sx,sz,244)*12)-6);
       const x=minX+width/2,z=minZ+length/2;
-      let floor=0;
-      for(let cx=minX-2;cx<minX+width+2;cx++)for(let cz=minZ-2;cz<minZ+length+2;cz++) {
-        const cell=generatedCell(cx,cz);
-        if(cell)floor=Math.max(floor,BUILDABLE_LAND_Y_OFFSET+TOP_H+terrainRiseForLevel(terrainLevelForCell(cell)));
-      }
       const low=sx===0&&sz===0||hash(sx,sz,245)<.7;
       const site={id,sx,sz,x,z,biome:biomeAt(sx,sz),sky:true,width,length,style:2,phase:hash(sx,sz,246)*Math.PI*2,
-        elevation:floor+(low?3.6:9+hash(sx,sz,247)*5),depth:1.7+hash(sx,sz,248)*.7,
+        clearance:low?3.6:9+hash(sx,sz,247)*5,depth:1.7+hash(sx,sz,248)*.7,
         bounds:{minX,maxX:minX+width-1,minZ,maxZ:minZ+length-1},
         polygon:[{x:minX,z:minZ},{x:minX+width,z:minZ},{x:minX+width,z:minZ+length},{x:minX,z:minZ+length}],
         radius:Math.hypot(width,length)/2};
@@ -31013,9 +31018,17 @@ function neighborStarVector(edge, index) {
       for(let i=sx-radius;i<=sx+radius;i++)for(let j=sz-radius;j<=sz+radius;j++)out.push(...sectorSites(i,j));
       return out;
     }
+    function nearbyGroundSites(x,z) {
+      const id=key(Math.round(x/SPACING),Math.round(z/SPACING));
+      if(!groundNeighborhoods.has(id)){
+        if(groundNeighborhoods.size>=64)groundNeighborhoods.delete(groundNeighborhoods.keys().next().value);
+        groundNeighborhoods.set(id,neighbors(x,z));
+      }
+      return groundNeighborhoods.get(id);
+    }
     function owner(x,z) {
       let best=null,distance=Infinity;
-      for(const site of neighbors(x,z)) {
+      for(const site of nearbyGroundSites(x,z)) {
         const d=(x-site.x)**2+(z-site.z)**2;
         if(d<distance){distance=d;best=site;}
       }
@@ -31051,15 +31064,15 @@ function neighborStarVector(edge, index) {
       }
       return distance;
     }
-    function generatedCell(x,z) {
-      const site=owner(x+.5,z+.5),edge=edgeDistance(site,x+.5,z+.5);
+    function generatedCell(x,z,site=owner(x+.5,z+.5),territoryId=site.territoryId) {
+      const edge=edgeDistance(site,x+.5,z+.5);
       const rough=.25+.4*(.5+.5*Math.sin(x*.7+Math.sin(z*.53)*2));
       if(edge<.71+rough)return null;
       const lx=x-site.x,lz=z-site.z;
       // A common low shelf makes neighboring shores jumpable; relief rises
       // inside each fragment, leaving broad routes around the mountains.
       let relief;
-      if(site.territoryId)relief=Math.hypot(lx,lz)<9?2:1+Math.abs(Math.sin(lx*.18)*Math.cos(lz*.23))*2;
+      if(territoryId)relief=Math.hypot(lx,lz)<9?2:1+Math.abs(Math.sin(lx*.18)*Math.cos(lz*.23))*2;
       else if(Math.abs(x)<24 && z<2 && z>-54)relief=duneHeight(x,z);
       else if(site.style===0)relief=duneHeight(lx*1.4,lz*1.4-25)*.68;
       else if(site.style===1)relief=3+18*Math.abs(Math.sin(lx*.23+site.phase)*Math.cos(lz*.19))
@@ -31068,7 +31081,7 @@ function neighborStarVector(edge, index) {
       else relief=Math.max(2,duneHeight(lx*1.5,lz*1.3-25)*.6*Math.max(0,Math.min(1,(lx+2)/8)));
       const blend=Math.min(1,Math.max(0,(edge-1)/4));
       const level=Math.max(1,Math.min(64,3+Math.round(relief*blend)));
-      const vegetation=vegetationForCell(site,x,z);
+      const vegetation=vegetationForCell(site,x,z,territoryId);
       const terrain=vegetation&&isGreenhouseCropKind(vegetation)?'dirt':surfaceTerrain(site,x,z,level);
       return {terrain,biome:site.biome,terrainFloors:level,kind:null,vegetation,islandId:site.id};
     }
@@ -31109,9 +31122,9 @@ function neighborStarVector(edge, index) {
     function sample(wx,wz,maxY=null) {
       // Height-aware selection distinguishes the ground beneath a sky island.
       let hit=null;
-      for(const site of neighbors(wx,wz)) {
-        const body=islands.get(site.id),ox=body?.ox||0,oz=body?.oz||0;
-        const x=Math.floor(wx-ox),z=Math.floor(wz-oz),cell=getCell(x,z);
+      for(const site of nearbyGroundSites(wx,wz)) {
+        const body=islands.get(site.id);if(!body)continue;
+        const x=Math.floor(wx-body.ox),z=Math.floor(wz-body.oz),cell=getCell(x,z);
         if(cell?.islandId===site.id){hit={x,z,cell,body};break;}
       }
       if(maxY!==null)for(const candidate of skyHits(wx,wz)) {
@@ -31150,9 +31163,10 @@ function neighborStarVector(edge, index) {
       const out=[];
       const add=(x,z,islandId)=>{
         const cell=getCell(x,z,islandId);if(!cell)return;
-        const p=cellToWorld(x,z,islandId);
-        out.push({x,z,islandId,cell,wx:p.x,wz:p.z,
-          y:(p.y||0)+columnTop(cell),minY:(p.y||0)-1.4});
+        const body=islands.get(cell.islandId);if(!body)return;
+        const elevation=body.site.elevation||0;
+        out.push({x,z,islandId,cell,wx:x+.5+body.ox,wz:z+.5+body.oz,
+          y:elevation+columnTop(cell),minY:elevation-1.4});
       };
       const gx=Math.floor(wx),gz=Math.floor(wz),r=radius+Math.ceil(MAX_DRIFT);
       for(let x=gx-r;x<=gx+r;x++)for(let z=gz-r;z<=gz+r;z++)add(x,z);
@@ -31160,13 +31174,16 @@ function neighborStarVector(edge, index) {
         for(const {x,z} of body.entries)add(x,z,body.site.id);
       return out;
     }
-    function writeInstance(body,x,z,index) {
-      const cell=getCell(x,z,body.site.sky?body.site.id:undefined),height=1.4+columnTop(cell);
+    function writeInstance(body,x,z,index,readCell=getCell) {
+      const cell=readCell(x,z,body.site.sky?body.site.id:undefined),top=columnTop(cell),height=1.4+top;
+      // A raised column expands the bounds immediately. Keeping an old maximum
+      // after mining is conservative and avoids a full scan on each edit.
+      body.terrainBounds.max.y=Math.max(body.terrainBounds.max.y,top+.02);
       dummy.position.set(x+.5-body.site.x,-1.4+height/2,z+.5-body.site.z);
       dummy.scale.set(TILE,height,TILE);dummy.updateMatrix();body.mesh.setMatrixAt(index,dummy.matrix);
       const surface=body.surfaces?.get(cell.terrain),surfaceIndex=surface?.indices.get(key(x,z));
       if(surfaceIndex!==undefined) {
-        const top=columnTop(cell),riserHeight=1.4+top-TOP_H;
+        const riserHeight=1.4+top-TOP_H;
         dummy.position.y=-1.4+riserHeight/2;dummy.scale.set(1.04,riserHeight,1.04);dummy.updateMatrix();
         surface.riser.setMatrixAt(surfaceIndex,dummy.matrix);surface.riser.instanceMatrix.needsUpdate=true;
         // Same slab, trim, and shader pattern as Home/Territory. Only its
@@ -31178,14 +31195,14 @@ function neighborStarVector(edge, index) {
           surface.mesh.setColorAt(surfaceIndex,surface.snowTints[variant]);surface.mesh.instanceColor.needsUpdate=true;
         }
         const visible=(dx,dz)=>{
-          const neighbor=getCell(x+dx,z+dz,body.site.sky?body.site.id:undefined);
+          const neighbor=readCell(x+dx,z+dz,body.site.sky?body.site.id:undefined);
           return !neighbor||neighbor.islandId!==cell.islandId||columnTop(neighbor)<top?1:0;
         };
         surface.edges.setXYZW(surfaceIndex,visible(0,-1),visible(0,1),visible(-1,0),visible(1,0));
         surface.edges.needsUpdate=true;
         if(surface.pathLinks) {
           const linked=(dx,dz)=>{
-            const neighbor=getCell(x+dx,z+dz,body.site.sky?body.site.id:undefined);
+            const neighbor=readCell(x+dx,z+dz,body.site.sky?body.site.id:undefined);
             return neighbor?.islandId===cell.islandId&&neighbor.terrain==='path'?1:0;
           };
           surface.pathLinks.setXYZW(surfaceIndex,linked(0,-1),linked(0,1),linked(-1,0),linked(1,0));
@@ -31195,15 +31212,17 @@ function neighborStarVector(edge, index) {
     }
     function disposeSurfaces(body) {
       if(body.surfaces)for(const surface of body.surfaces.values()) {
-        body.root.remove(surface.mesh,surface.riser);
+        body.scenery.remove(surface.mesh,surface.riser);
         surface.mesh.geometry.dispose();surface.mesh.dispose();surface.riser.dispose();
       }
     }
-    function buildSurfaces(body) {
+    function* surfaceSteps(body,readCell=getCell) {
       disposeSurfaces(body);
       body.surfaces=new Map();
+      let count=0;
       for(const {x,z} of body.entries) {
-        const cell=getCell(x,z,body.site.sky?body.site.id:undefined);
+        if(++count%STREAM_CELLS_PER_STEP===0)yield;
+        const cell=readCell(x,z,body.site.sky?body.site.id:undefined);
         if(!body.surfaces.has(cell.terrain))body.surfaces.set(cell.terrain,{indices:new Map()});
         const surface=body.surfaces.get(cell.terrain);surface.indices.set(key(x,z),surface.indices.size);
       }
@@ -31221,14 +31240,27 @@ function neighborStarVector(edge, index) {
         surface.riser=new THREE.InstancedMesh(box,style.riserMat,surface.indices.size);
         surface.mesh.name='exploration-surface-'+terrain;surface.riser.name='exploration-riser-'+terrain;
         for(const mesh of [surface.mesh,surface.riser]) {
-          mesh.frustumCulled=false;mesh.receiveShadow=true;body.root.add(mesh);
+          mesh.frustumCulled=false;mesh.receiveShadow=true;body.scenery.add(mesh);
         }
+        yield;
       }
-      body.entries.forEach(({x,z},i)=>writeInstance(body,x,z,i));
+      for(let i=0;i<body.entries.length;i++){
+        if(i%STREAM_CELLS_PER_STEP===0)yield;
+        const {x,z}=body.entries[i];writeInstance(body,x,z,i,readCell);
+      }
     }
-    function disposeBody(body) {
-      territoryIslands.delete(body.site.id);
-      group.remove(body.root);body.hull.geometry.dispose();body.mesh.dispose();disposeSurfaces(body);disposeVegetation(body);
+    function disposeBodyMeshes(body) {
+      body.hull?.geometry.dispose();body.mesh.dispose();disposeSurfaces(body);disposeVegetation(body);
+    }
+    function retireBody(body) {
+      const {id}=body.site;
+      territoryIslands.delete(id);islands.delete(id);skyBodies.delete(body);vegetationQueue.delete(id);
+      group.remove(body.root);retired.push(body);
+      const rebuild=territoryRebuilds.get(id);
+      if(rebuild){
+        restartTerritoryRebuild(rebuild);territoryRebuilds.delete(id);
+        setUnloadedTerritory(body.site,rebuild.territoryId);
+      }
     }
     function convexHull(points) {
       points.sort((a,b)=>a.x-b.x||a.z-b.z);
@@ -31238,10 +31270,22 @@ function neighborStarVector(edge, index) {
       for(let i=points.length-1;i>=0;i--){const p=points[i];while(upper.length>1&&cross(upper[upper.length-2],upper[upper.length-1],p)<=0)upper.pop();upper.push(p);}
       lower.pop();upper.pop();return lower.concat(upper);
     }
-    function buildIsland(site) {
+    function* islandSteps(job) {
+      const {site}=job;
       shape(site);
       const entries=[],indices=new Map(),{minX,maxX,minZ,maxZ}=site.bounds;
+      let count=0;
+      if(site.sky&&site.elevation===undefined){
+        let floor=0;
+        for(let x=minX-2;x<=maxX+2;x++)for(let z=minZ-2;z<=maxZ+2;z++){
+          if(++count%STREAM_CELLS_PER_STEP===0)yield;
+          const cell=generatedCell(x,z);
+          if(cell)floor=Math.max(floor,columnTop(cell));
+        }
+        site.elevation=floor+site.clearance;
+      }
       for(let x=minX;x<=maxX;x++)for(let z=minZ;z<=maxZ;z++) {
+        if(++count%STREAM_CELLS_PER_STEP===0)yield;
         if(getCell(x,z,site.sky?site.id:undefined)?.islandId!==site.id)continue;
         indices.set(key(x,z),entries.length);entries.push({x,z});
       }
@@ -31249,74 +31293,194 @@ function neighborStarVector(edge, index) {
       // Keep the column transform/picking contract; terrain buckets render it.
       if(!materials)materials=new THREE.MeshBasicMaterial({visible:false});
       const root=new THREE.Group();root.name=(site.sky?'sky-fragment-':'floating-fragment-')+site.id;
+      const scenery=new THREE.Group();scenery.name='island-scenery';root.add(scenery);
       const mesh=new THREE.InstancedMesh(box,materials,entries.length);mesh.name='explorationTerrainWindow';
-      mesh.frustumCulled=false;root.add(mesh);
+      mesh.frustumCulled=false;scenery.add(mesh);
       // Trace exposed voxel edges into a faceted, tapered iceberg underside.
-      const vertices=[];
+      const vertices=[],collisionCorners=[];
       const push=p=>vertices.push(p.x-site.x,p.y,p.z-site.z);
       const tip={x:site.x+Math.sin(site.phase)*(site.sky?site.width*.2:2),y:-site.depth,z:site.z+Math.cos(site.phase)*(site.sky?site.length*.2:2)};
-      for(const {x,z} of entries)for(const [dx,dz,a,b] of [
-        [-1,0,[x,z+1],[x,z]],[1,0,[x+1,z],[x+1,z+1]],
-        [0,-1,[x,z],[x+1,z]],[0,1,[x+1,z+1],[x,z+1]]]) {
-        // Sky columns already have flat box bottoms; only lower islands need a hull.
-        if(site.sky)continue;
-        if(indices.has(key(x+dx,z+dz)))continue;
-        const p={x:a[0],y:-1.4,z:a[1]},q={x:b[0],y:-1.4,z:b[1]};
-        const lower=v=>({x:site.x+(v.x-site.x)*.65,y:-site.depth*.65,z:site.z+(v.z-site.z)*.65});
-        const u=lower(p),v=lower(q);
-        for(const point of [p,q,u,q,v,u,u,v,tip])push(point);
+      for(const {x,z} of entries){
+        if(++count%STREAM_CELLS_PER_STEP===0)yield;
+        for(const [dx,dz,a,b] of [
+          [-1,0,[x,z+1],[x,z]],[1,0,[x+1,z],[x+1,z+1]],
+          [0,-1,[x,z],[x+1,z]],[0,1,[x+1,z+1],[x,z+1]]]) {
+          if(indices.has(key(x+dx,z+dz)))continue;
+          const p={x:a[0],y:-1.4,z:a[1]},q={x:b[0],y:-1.4,z:b[1]};
+          collisionCorners.push(p,q);
+          // Sky columns already have flat box bottoms.
+          if(site.sky)continue;
+          const lower=v=>({x:site.x+(v.x-site.x)*.65,y:-site.depth*.65,z:site.z+(v.z-site.z)*.65});
+          const u=lower(p),v=lower(q);
+          for(const point of [p,q,u,q,v,u,u,v,tip])push(point);
+        }
       }
       const hullGeometry=new THREE.BufferGeometry();hullGeometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));hullGeometry.computeVertexNormals();
-      const hull=new THREE.Mesh(hullGeometry,terrainTileMaterials('stone',site.biome==='LAVA'?3:0).riserMat);hull.name='fractured-rock-underside';root.add(hull);
-      const saved=sleeping.get(site.id);sleeping.delete(site.id);
-      const collisionPolygon=convexHull(entries.flatMap(({x,z})=>[{x,z},{x:x+1,z},{x,z:z+1},{x:x+1,z:z+1}]));
-      const body={site,root,mesh,hull,indices,entries,collisionPolygon,ox:saved?.ox||0,oz:saved?.oz||0,
+      hullGeometry.computeBoundingBox();
+      const hull=new THREE.Mesh(hullGeometry,terrainTileMaterials('stone',site.biome==='LAVA'?3:0).riserMat);hull.name='fractured-rock-underside';scenery.add(hull);
+      const terrainBounds=new THREE.Box3(
+        new THREE.Vector3(minX-site.x-.03,-1.4,minZ-site.z-.03),
+        new THREE.Vector3(maxX+1-site.x+.03,-1.4,maxZ+1-site.z+.03)).union(hullGeometry.boundingBox);
+      const saved=sleeping.get(site.id);
+      const body={site,root,scenery,mesh,hull,terrainBounds,vegetationBounds:new THREE.Box3(),indices,entries,collisionPolygon:convexHull(collisionCorners),ox:saved?.ox||0,oz:saved?.oz||0,
         vx:saved?.vx??Math.cos(site.phase)*(site.sky ? .07 : .025),vz:saved?.vz??Math.sin(site.phase)*(site.sky ? .07 : .025),
-        mass:entries.length,dx:0,dz:0};
-      buildSurfaces(body);buildVegetation(body);mesh.instanceMatrix.needsUpdate=true;
+        vegetation:new Map(),mass:entries.length,dx:0,dz:0};
+      job.body=body;
+      yield* surfaceSteps(body);
+      sleeping.delete(site.id);job.body=null;mesh.instanceMatrix.needsUpdate=true;
       root.position.set(site.x+body.ox,site.elevation||0,site.z+body.oz);group.add(root);islands.set(site.id,body);if(site.territoryId)territoryIslands.set(site.id,body);if(site.sky)skyBodies.add(body);
+      if(!site.sky&&['EARTH','DESERT'].includes(site.biome))vegetationQueue.set(site.id,vegetationSteps(body));
       return body;
     }
     let retainedCharacterIsland=null;
+    function buildIsland(site, withVegetation=false) {
+      const index=pending.findIndex(job=>job.site.id===site.id);
+      const job=index<0?{site}:pending.splice(index,1)[0];
+      const body=finishSteps(job.steps??islandSteps(job));
+      if(withVegetation&&vegetationQueue.has(site.id)){
+        finishSteps(vegetationQueue.get(site.id));vegetationQueue.delete(site.id);
+      }
+      return body;
+    }
+    function restartIslandJob(id) {
+      const job=pending.find(job=>job.site.id===id);
+      if(!job)return;
+      if(job.body)retired.push(job.body);
+      job.body=null;job.steps=null;
+    }
     function ensureAround(wx,wz) {
       const sx=Math.round(wx/SPACING),sz=Math.round(wz/SPACING);
-      if(sx===centerX&&sz===centerZ)return;
+      const nextX=Math.round((wx+Math.sign(wx-sx*SPACING)*PREFETCH_DISTANCE)/SPACING);
+      const nextZ=Math.round((wz+Math.sign(wz-sz*SPACING)*PREFETCH_DISTANCE)/SPACING);
+      const moved=sx!==centerX||sz!==centerZ;
+      if(!moved&&nextX===prefetchX&&nextZ===prefetchZ)return;
       const firstWindow=centerX===null;
-      centerX=sx;centerZ=sz;pending=[];
-      const wanted=new Set();
-      for(let x=sx-STREAM_RADIUS;x<=sx+STREAM_RADIUS;x++)for(let z=sz-STREAM_RADIUS;z<=sz+STREAM_RADIUS;z++)
+      centerX=sx;centerZ=sz;prefetchX=nextX;prefetchZ=nextZ;
+      const queued=new Map(pending.map(job=>[job.site.id,job])),wanted=new Set();
+      pending=[];
+      for(let x=Math.min(sx,nextX)-STREAM_RADIUS;x<=Math.max(sx,nextX)+STREAM_RADIUS;x++)
+        for(let z=Math.min(sz,nextZ)-STREAM_RADIUS;z<=Math.max(sz,nextZ)+STREAM_RADIUS;z++)
         for(const site of [...sectorSites(x,z),skySite(x,z)].filter(Boolean)) {
           wanted.add(site.id);
           if(!islands.has(site.id)) {
-            if(firstWindow)buildIsland(site);else pending.push(site);
+            const local=Math.abs(x-sx)<=STREAM_RADIUS&&Math.abs(z-sz)<=STREAM_RADIUS;
+            if(firstWindow&&local)buildIsland(site,true);
+            else pending.push(queued.get(site.id)??{site});
           }
+          queued.delete(site.id);
         }
+      for(const job of queued.values())if(job.body)retired.push(job.body);
       // Keep one deployed character's island alive outside the player window.
       if(retainedCharacterIsland)wanted.add(retainedCharacterIsland);
-      pending.sort((a,b)=>Math.hypot(a.x-wx,a.z-wz)-Math.hypot(b.x-wx,b.z-wz));
-      // Ground under the player is immediate; distant arrivals are built one
-      // per existing animation frame to avoid a whole-window streaming stall.
-      const standing=owner(wx,wz);
-      if(!islands.has(standing.id))buildIsland(standing);
+      pending.sort((a,b)=>Math.hypot(a.site.x-wx,a.site.z-wz)-Math.hypot(b.site.x-wx,b.site.z-wz));
+      // A teleport or fall recovery can need ground outside the prefetched window.
+      if(moved){
+        const standing=owner(wx,wz);
+        if(!islands.has(standing.id))buildIsland(standing);
+        cellCleanup={keys:cells.keys(),x:wx,z:wz};
+      }
       for(const [id,body] of islands)if(!wanted.has(id)) {
         sleeping.set(id,{ox:body.ox,oz:body.oz,vx:body.vx,vz:body.vz});
-        disposeBody(body);islands.delete(id);skyBodies.delete(body);
+        retireBody(body);
       }
       while(sleeping.size>128)sleeping.delete(sleeping.keys().next().value);
-      for(const id of cells.keys()) {const [x,z]=id.slice(id.lastIndexOf('|')+1).split(',').map(Number);if(Math.abs(x-wx)>96||Math.abs(z-wz)>96)cells.delete(id);}
-      for(const [id,site] of sites)if(Math.abs(site.sx-sx)>4||Math.abs(site.sz-sz)>4)sites.delete(id);
+      if(moved){
+        groundNeighborhoods.clear();
+        for(const [id,site] of sites)if(!wanted.has(id)&&(Math.abs(site.sx-sx)>4||Math.abs(site.sz-sz)>4))sites.delete(id);
+      }
+    }
+    function cleanCellBatch() {
+      for(let i=0;i<96;i++){
+        const entry=cellCleanup.keys.next();
+        if(entry.done){cellCleanup=null;return;}
+        const id=entry.value, coords=id.slice(id.lastIndexOf('|')+1), comma=coords.indexOf(',');
+        const x=Number(coords.slice(0,comma)),z=Number(coords.slice(comma+1));
+        if(Math.abs(x-cellCleanup.x)>96||Math.abs(z-cellCleanup.z)>96)cells.delete(id);
+      }
+    }
+    function advanceStreaming(playerIsland,deployedSupport) {
+      if(!pending.length&&!territoryRebuilds.size&&!vegetationQueue.size&&!retired.length&&!cellCleanup)return;
+      const now=()=>globalThis.performance?.now()??Date.now();
+      const deadline=now()+STREAM_BUDGET_MS;
+      if(retired.length)disposeBodyMeshes(retired.shift());
+      if(cellCleanup&&now()<deadline)cleanCellBatch();
+      const rebuilds=territoryRebuilds.values();
+      let rebuild;
+      while(now()<deadline){
+        if(!rebuild)for(const job of rebuilds){
+          if(job.body!==playerIsland&&job.body!==deployedSupport){rebuild=job;break;}
+        }
+        if(rebuild){
+          rebuild.steps??=territoryRebuildSteps(rebuild);
+          if(rebuild.steps.next().done)rebuild=null;
+          continue;
+        }
+        const job=pending[0];
+        if(job){
+          job.steps??=islandSteps(job);
+          if(job.steps.next().done)pending.shift();
+        }else if(vegetationQueue.size){
+          const [id,steps]=vegetationQueue.entries().next().value;
+          if(steps.next().done)vegetationQueue.delete(id);
+        }else if(retired.length)disposeBodyMeshes(retired.shift());
+        else if(cellCleanup)cleanCellBatch();
+        else break;
+      }
+    }
+    function setUnloadedTerritory(site,territoryId) {
+      site.territoryId=territoryId;
+      shape(site);
+      const {minX,maxX,minZ,maxZ}=site.bounds;
+      for(let x=minX;x<=maxX;x++)for(let z=minZ;z<=maxZ;z++){
+        const id=key(x,z);
+        if(cells.get(id)?.islandId===site.id)cells.delete(id);
+      }
+    }
+    function restartTerritoryRebuild(job) {
+      if(job.staged)retired.push(job.staged);
+      job.staged=null;job.steps=null;
+    }
+    function* territoryRebuildSteps(job) {
+      const {body,territoryId}=job,{site,entries}=body;
+      const replacementCells=new Map();
+      for(let i=0;i<entries.length;i++){
+        if(i%STREAM_CELLS_PER_STEP===0)yield;
+        const {x,z}=entries[i];
+        replacementCells.set(key(x,z),generatedCell(x,z,site,territoryId));
+      }
+      const readCell=(x,z)=>{
+        const id=key(x,z);
+        return edits.get(id)??replacementCells.get(id)??getCell(x,z);
+      };
+      const scenery=new THREE.Group();scenery.name=body.scenery.name;
+      const mesh=new THREE.InstancedMesh(box,body.mesh.material,entries.length);
+      mesh.name=body.mesh.name;mesh.frustumCulled=false;scenery.add(mesh);
+      const terrainBounds=body.terrainBounds.clone();
+      terrainBounds.max.y=Math.max(-1.4,body.hull.geometry.boundingBox.max.y);
+      const staged={site,entries,scenery,mesh,terrainBounds};job.staged=staged;
+      yield* surfaceSteps(staged,readCell);
+
+      // Keep rendering, collision, and territory markers on the same revision.
+      for(const [id,cell] of replacementCells)cells.set(id,cell);
+      site.territoryId=territoryId;
+      vegetationQueue.delete(site.id);
+      retired.push({scenery:body.scenery,mesh:body.mesh,surfaces:body.surfaces,vegetation:body.vegetation});
+      body.root.remove(body.scenery);scenery.add(body.hull);body.root.add(scenery);
+      Object.assign(body,{scenery,mesh,terrainBounds,surfaces:staged.surfaces,vegetation:new Map()});
+      body.vegetationBounds.makeEmpty();mesh.instanceMatrix.needsUpdate=true;
+      territoryIslands.set(site.id,body);territoryRebuilds.delete(site.id);
+      if(['EARTH','DESERT'].includes(site.biome))vegetationQueue.set(site.id,vegetationSteps(body));
     }
     function applyTerritoryPlacements(placements) {
-      if(!placements.length)return;
-      cells.clear();
       for(const {id,sx,sz} of placements) {
-        const site=sites.get(key(sx,sz)+':0');
+        const site=sectorSites(sx,sz).find(site=>site.part===0);
         if(!site)continue;
-        site.territoryId=id;
         const body=islands.get(site.id);
-        if(!body)continue;
-        sleeping.set(site.id,{ox:body.ox,oz:body.oz,vx:body.vx,vz:body.vz});
-        disposeBody(body);islands.delete(site.id);buildIsland(site);
+        if(body)territoryRebuilds.set(site.id,{body,territoryId:id});
+        else {
+          restartIslandJob(site.id);
+          setUnloadedTerritory(site,id);
+        }
       }
     }
     function placeNearbyTerritories(player,publication,token) {
@@ -31348,11 +31512,13 @@ function neighborStarVector(edge, index) {
     }
     function territoryArrival(id,eye=.6) {
       const placement=territoryLayout?.get(id);if(!placement)return null;
-      const site=sectorSites(placement.sx,placement.sz).find(s=>s.territoryId===String(id));
+      const site=sectorSites(placement.sx,placement.sz).find(site=>site.part===0);
       return site?islandArrival(site,eye):null;
     }
     function islandArrival(site,eye) {
       ensureAround(site.x,site.z);
+      const rebuild=territoryRebuilds.get(site.id);
+      if(rebuild)finishSteps(rebuild.steps??territoryRebuildSteps(rebuild));
       const body=islands.get(site.id)||buildIsland(site);if(!body)return null;
       const cx=Math.floor(site.x),cz=Math.floor(site.z),candidates=[];
       if(!site.territoryId)candidates.push([cx,cz]);
@@ -31390,15 +31556,17 @@ function neighborStarVector(edge, index) {
       if(!Number.isInteger(x)||!Number.isInteger(z))return false;
       const cell=getCell(x,z,islandId);if(!cell)return false;
       const territorySite=sites.get(cell.islandId);
-      if(territorySite?.territoryId&&Math.hypot(x+.5-territorySite.x,z+.5-territorySite.z)<2)return false;
+      if(protectedTerritoryCenter(territorySite,x,z))return false;
       editedIslands.add(cell.islandId);
+      restartIslandJob(cell.islandId);
+      const rebuild=territoryRebuilds.get(cell.islandId);
+      if(rebuild)restartTerritoryRebuild(rebuild);
       if(islandId?.endsWith(':sky') && patch.terrainFloors===0) {
         edits.set(islandId+'|'+key(x,z),null);
         const body=islands.get(cell.islandId);
         if(body) {
           sleeping.set(cell.islandId,{ox:body.ox,oz:body.oz,vx:body.vx,vz:body.vz});
-          disposeBody(body);
-          islands.delete(cell.islandId);skyBodies.delete(body);
+          retireBody(body);
           buildIsland(body.site);
         }
         return true;
@@ -31408,7 +31576,7 @@ function neighborStarVector(edge, index) {
       edits.set(islandId?.endsWith(':sky')?islandId+'|'+key(x,z):key(x,z),next);
       const body=islands.get(cell.islandId),index=body?.indices.get(key(x,z));
       if(index!==undefined){
-        if(patch.terrain&&patch.terrain!==cell.terrain)buildSurfaces(body);
+        if(patch.terrain&&patch.terrain!==cell.terrain)finishSteps(surfaceSteps(body));
         else {
           writeInstance(body,x,z,index);
           for(const [dx,dz] of [[0,-1],[0,1],[-1,0],[1,0]]) {
@@ -31417,11 +31585,16 @@ function neighborStarVector(edge, index) {
           }
         }
         body.mesh.instanceMatrix.needsUpdate=true;
-        if(cell.vegetation!==next.vegetation)buildVegetation(body);
+        if(cell.vegetation!==next.vegetation){
+          vegetationQueue.delete(cell.islandId);finishSteps(vegetationSteps(body));
+        }
       }
       return true;
     }
-    function canExcavate(x,z,islandId) {const cell=getCell(x,z,islandId),site=cell&&sites.get(cell.islandId);return !!cell&&!cell.kind&&!cell.extras?.length&&!(site?.territoryId&&Math.hypot(x+.5-site.x,z+.5-site.z)<2);}
+    function protectedTerritoryCenter(site,x,z) {
+      return site&&(site.territoryId||territoryRebuilds.has(site.id))&&Math.hypot(x+.5-site.x,z+.5-site.z)<2;
+    }
+    function canExcavate(x,z,islandId) {const cell=getCell(x,z,islandId),site=cell&&sites.get(cell.islandId);return !!cell&&!cell.kind&&!cell.extras?.length&&!protectedTerritoryCenter(site,x,z);}
     function contact(a,b) {
       if(!!a.site.sky!==!!b.site.sky || (a.site.sky&&Math.abs(a.site.elevation-b.site.elevation)>3))return null;
       if(Math.hypot(a.root.position.x-b.root.position.x,a.root.position.z-b.root.position.z)>a.site.radius+b.site.radius+1)return null;
@@ -31472,11 +31645,10 @@ function neighborStarVector(edge, index) {
       }
       retainedCharacterIsland=deployedCharacter?(sample(deployedCharacter.position.x,deployedCharacter.position.z,deployedCharacter.position.y+.02)?.body?.site.id||retainedCharacterIsland):null;
       ensureAround(player.pos.x,player.pos.z);
-      while(pending.length&&islands.has(pending[0].id))pending.shift();
-      if(pending.length)buildIsland(pending.shift());
-      const standing=player.grounded?sample(player.pos.x,player.pos.z,player.pos.y-eyeHeight+.02):null;
-      const support=standing&&Math.abs(surfaceY(standing)+eyeHeight-player.pos.y)<.3?standing.body:null;
+      const standing=player.grounded||territoryRebuilds.size?sample(player.pos.x,player.pos.z,player.pos.y-eyeHeight+.02):null;
+      const support=player.grounded&&standing&&Math.abs(surfaceY(standing)+eyeHeight-player.pos.y)<.3?standing.body:null;
       const deployedSupport=deployedCharacter?sample(deployedCharacter.position.x,deployedCharacter.position.z,deployedCharacter.position.y+.02)?.body:null;
+      advanceStreaming(standing?.body,deployedSupport);
       for(const b of islands.values()){b.dx=b.ox;b.dz=b.oz;}
       accumulator+=Math.min(.1,dt);
       while(accumulator>=STEP){simulate(STEP);accumulator-=STEP;}
@@ -31678,10 +31850,27 @@ function neighborStarVector(edge, index) {
       }
       return result;
     }
-    function diagnostics() {return {islands:islands.size,pending:pending.length,cells:cells.size,sites:sites.size,sleeping:sleeping.size,
+    function updateRenderVisibility(viewCamera,xrPresenting=false) {
+      // r128 tests an instanced mesh's template geometry. Test the entire
+      // scenery group instead, leaving territory markers and physics live.
+      if(xrPresenting){
+        for(const body of islands.values())body.scenery.visible=true;
+        return;
+      }
+      viewCamera.updateWorldMatrix(true,false);
+      group.updateWorldMatrix(true,false);
+      viewProjection.multiplyMatrices(viewCamera.projectionMatrix,viewCamera.matrixWorldInverse);
+      viewFrustum.setFromProjectionMatrix(viewProjection);
+      for(const body of islands.values()){
+        worldBounds.copy(body.terrainBounds).union(body.vegetationBounds)
+          .translate(body.root.position).applyMatrix4(group.matrixWorld);
+        body.scenery.visible=viewFrustum.intersectsBox(worldBounds);
+      }
+    }
+    function diagnostics() {return {islands:islands.size,pending:pending.length+territoryRebuilds.size+vegetationQueue.size+retired.length+Number(!!cellCleanup),cells:cells.size,sites:sites.size,sleeping:sleeping.size,
       fragments:[...islands.values()].map(b=>({id:b.site.id,sky:!!b.site.sky,elevation:b.site.elevation||0,width:b.site.width,length:b.site.length,style:b.site.style,biome:b.site.biome,count:b.mass,ox:b.ox,oz:b.oz,vx:b.vx,vz:b.vz}))};}
     return {group,getCell,setCell,worldToCell,cellToWorld,groundYAt,blocksBodyAt,ceilingYAt,nearbyColumns,ensureAround,canExcavate,activate,deactivate,tick,diagnostics,
-      minimapCells,minimapTerritories,placeNearbyTerritories,placeTerritoryForVisit,territoryArrival,territoryBodies:()=>territoryIslands.values()};
+      updateRenderVisibility,minimapCells,minimapTerritories,placeNearbyTerritories,placeTerritoryForVisit,territoryArrival,territoryBodies:()=>territoryIslands.values()};
   })();
   const homeFPTerrain = {
     get group() { return worldGroup; },
@@ -32259,7 +32448,7 @@ function neighborStarVector(edge, index) {
     if(!fpToolMenu.hidden){
       // Keep menu navigation out of movement and world-edit shortcuts.
       e.stopImmediatePropagation();
-      const buttons=Array.from(fpToolMenu.querySelectorAll('button[data-tool]:not(:disabled), #fp-territory-search input, #fp-territory-search button:not(:disabled):not([hidden])'));
+      const buttons=Array.from(fpToolMenu.querySelectorAll('button[data-tool]:not(:disabled), #fp-territory-search input, #fp-territory-search button:not(:disabled):not([hidden]), #fp-minimap-terrain:not([hidden])'));
       const current=buttons.indexOf(document.activeElement);
       if(['Tab','ArrowDown','ArrowUp','ArrowLeft','ArrowRight'].includes(e.key)){
         e.preventDefault();
@@ -42911,6 +43100,22 @@ function neighborStarVector(edge, index) {
   let minimapRepaintQueued = false;
   let minimapState = null;
   let minimapUpdatedAt = -Infinity;
+  const MINIMAP_TERRAIN_SETTING = 'battlebros:minimap-terrain';
+  const minimapTerrainToggle = document.getElementById('fp-minimap-terrain');
+  let minimapTerrainVisible = true;
+  try { minimapTerrainVisible = localStorage.getItem(MINIMAP_TERRAIN_SETTING) !== 'off'; } catch (_) {}
+  function paintMinimapTerrainToggle() {
+    if (!minimapTerrainToggle) return;
+    minimapTerrainToggle.setAttribute('aria-pressed', String(minimapTerrainVisible));
+    minimapTerrainToggle.textContent = minimapTerrainVisible ? 'Minimap terrain · On' : 'Minimap terrain · Off';
+  }
+  paintMinimapTerrainToggle();
+  minimapTerrainToggle?.addEventListener('click', () => {
+    minimapTerrainVisible = !minimapTerrainVisible;
+    try { localStorage.setItem(MINIMAP_TERRAIN_SETTING, minimapTerrainVisible ? 'on' : 'off'); } catch (_) {}
+    paintMinimapTerrainToggle();
+    requestMinimapRepaint();
+  });
   const MINIMAP_TERRITORY_RADIUS = 96;
   // Use the existing render loop, independently of transport equipment and rigs.
   function tickMinimap(t) {
@@ -42934,6 +43139,8 @@ function neighborStarVector(edge, index) {
   function syncMinimapVisibility() {
     const wrap = document.getElementById('minimap-wrap');
     if (wrap) wrap.hidden = !explorationActive;
+    const terrainToggle = document.getElementById('fp-minimap-terrain');
+    if (terrainToggle) terrainToggle.hidden = !explorationActive;
     if (!explorationActive) minimapState = null;
     return explorationActive;
   }
@@ -43036,16 +43243,28 @@ function neighborStarVector(edge, index) {
     const centerGx=mapCenter.x+GRID/2,centerGz=mapCenter.z+GRID/2;
     const heading=fp.active?fp.yaw:(typeof camera!=='undefined'&&camera.isCamera?
       Math.atan2(camera.matrixWorld.elements[8],camera.matrixWorld.elements[10]):0);
+    minimapState={centerGx,centerGz,cells:N,width:W,height:H,heading};
+    const sizeEl=document.getElementById('minimap-size');
+    if(sizeEl)sizeEl.textContent='Endless · '+N+'×'+N;
+    ctx.clearRect(0,0,W,H);
+    if(minimapTerrainVisible)drawMinimapTerrain(ctx,minimapState);
+    // Keep markers and labels upright; project them through the same heading.
+    drawMinimapDefenders(ctx,minimapState);
+    drawMinimapTerritories(ctx,minimapState,mapCenter);
+    ctx.save();
+    ctx.translate(W/2,H/2);
+    ctx.fillStyle='#fff';ctx.strokeStyle='#2a2722';ctx.lineWidth=1.5;
+    ctx.beginPath();ctx.moveTo(0,-7);ctx.lineTo(5,5);ctx.lineTo(0,2);ctx.lineTo(-5,5);ctx.closePath();
+    ctx.fill();ctx.stroke();ctx.restore();
+    drawMinimapBro(ctx, minimapState);
+  }
+  function drawMinimapTerrain(ctx,{centerGx,centerGz,cells:N,width:W,height:H,heading}) {
     // Cover the rotated square's corners, sampling loaded terrain only.
     const extent=Math.ceil(N*(Math.abs(Math.cos(heading))+Math.abs(Math.sin(heading))))+2;
     const S=minimapDrawCellCount(N),sampleStep=extent/S;
     const startGx=Math.floor(centerGx-extent/2),startGz=Math.floor(centerGz-extent/2);
     const cw=sampleStep,ch=sampleStep;
     const explorationCells=explorationTerrain.minimapCells(startGx-GRID/2,startGz-GRID/2,extent);
-    minimapState={centerGx,centerGz,cells:N,width:W,height:H,heading};
-    const sizeEl=document.getElementById('minimap-size');
-    if(sizeEl)sizeEl.textContent='Endless · '+N+'×'+N;
-    ctx.clearRect(0,0,W,H);
     ctx.save();
     ctx.translate(W/2,H/2);ctx.scale(W/N,H/N);ctx.rotate(heading);
     ctx.translate(-centerGx,-centerGz);
@@ -43078,15 +43297,6 @@ function neighborStarVector(edge, index) {
       }
     }
     ctx.restore();
-    // Keep markers and labels upright; project them through the same heading.
-    drawMinimapDefenders(ctx,minimapState);
-    drawMinimapTerritories(ctx,minimapState,mapCenter);
-    ctx.save();
-    ctx.translate(W/2,H/2);
-    ctx.fillStyle='#fff';ctx.strokeStyle='#2a2722';ctx.lineWidth=1.5;
-    ctx.beginPath();ctx.moveTo(0,-7);ctx.lineTo(5,5);ctx.lineTo(0,2);ctx.lineTo(-5,5);ctx.closePath();
-    ctx.fill();ctx.stroke();ctx.restore();
-    drawMinimapBro(ctx, minimapState);
   }
   function drawMinimapDefenders(ctx,map) {
     ctx.save();ctx.fillStyle='#ef4444';ctx.strokeStyle='#401315';ctx.lineWidth=1.5;
@@ -43240,8 +43450,6 @@ function neighborStarVector(edge, index) {
     const fpsEl = document.getElementById('minimap-fps');
     const callsEl = document.getElementById('minimap-calls');
     const trianglesEl = document.getElementById('minimap-triangles');
-    const meshesEl = document.getElementById('minimap-meshes');
-    const objectsEl = document.getElementById('minimap-objects');
     const autoExpandEl = document.getElementById('minimap-autoexpand');
     if (!wrap) return;
     if (lowerLeftUi && lowerLeftRow) {
@@ -43409,9 +43617,7 @@ function neighborStarVector(edge, index) {
       canvas.addEventListener('pointerup', endMapPan);
       canvas.addEventListener('pointercancel', endMapPan);
     }
-    // Renderer diagnostics — own RAF sampler so FPS reflects real frame time
-    // regardless of whether the dev stats overlay is enabled. Scene totals
-    // are sampled with the same throttled DOM update instead of every frame.
+    // Sample frame intervals and the renderer's existing draw counters.
     if (fpsEl) {
       const samples = [];
       let last = 0;
@@ -43433,16 +43639,6 @@ function neighborStarVector(edge, index) {
         const renderInfo = renderer.info.render;
         if (callsEl) callsEl.textContent = 'Calls ' + renderInfo.calls.toLocaleString();
         if (trianglesEl) trianglesEl.textContent = 'Triangles ' + renderInfo.triangles.toLocaleString();
-        if (meshesEl || objectsEl) {
-          let meshCount = 0;
-          let objectCount = 0;
-          scene.traverse(obj => {
-            objectCount++;
-            if (obj.isMesh) meshCount++;
-          });
-          if (meshesEl) meshesEl.textContent = 'Meshes ' + meshCount.toLocaleString();
-          if (objectsEl) objectsEl.textContent = 'Objects ' + objectCount.toLocaleString();
-        }
       }, 500);
     }
     // Repaint on grid-size change.

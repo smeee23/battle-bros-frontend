@@ -3,12 +3,16 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
 const html=fs.readFileSync('index.html','utf8');
 const section=(a,b)=>html.slice(html.indexOf(a),html.indexOf(b,html.indexOf(a)));
 const frames=[],wrap={hidden:true},label={textContent:''};
-let snapshots=0,paints=0;
+const settings=new Map(),localStorage={getItem:key=>settings.get(key),setItem:(key,value)=>settings.set(key,value)};
+const terrainToggle={hidden:true,attributes:{},setAttribute(name,value){this.attributes[name]=value;},addEventListener(name,handler){this[name]=handler;}};
+let snapshots=0,paints=0,terrainTiles=0,playerArrows=0;
 const dots=[];let ink;
-const draw=new Proxy({}, {get:(_,name)=>name==='clearRect'?()=>paints++:name==='arc'?(x,y,r)=>dots.push({x,y,r,ink}):()=>{},set:(_,name,value)=>{if(name==='fillStyle')ink=value;return true;}});
+const drawCalls={clearRect:()=>paints++,fillRect:()=>terrainTiles++,arc:(x,y,r)=>dots.push({x,y,r,ink}),
+ moveTo:(x,y)=>{if(x===0&&y===-7&&ink==='#fff')playerArrows++;}};
+const draw=new Proxy({}, {get:(_,name)=>drawCalls[name]??(()=>{}),set:(_,name,value)=>{if(name==='fillStyle')ink=value;return true;}});
 const canvas={width:240,height:240,getContext:()=>draw};
 const pos={x:0,y:0,z:0,set(x,y,z){Object.assign(this,{x,y,z});}};
-const context=vm.createContext({window:{},document:{getElementById:id=>({'minimap-wrap':wrap,'minimap-canvas':canvas,'minimap-size':label}[id])},
+const context=vm.createContext({window:{},localStorage,document:{getElementById:id=>({'minimap-wrap':wrap,'minimap-canvas':canvas,'minimap-size':label,'fp-minimap-terrain':terrainToggle}[id])},
  requestAnimationFrame:callback=>frames.push(callback),GRID:50,HOME_GRID_MAX:256,renderVisibleSize:50,MAX_TERRAIN_FLOORS:64,
  explorationActive:false,fp:{active:true,pos,yaw:0,pitch:0},target:pos,fpJourney:{previous:null},fpKeys:new Set(),transportCube:{root:null},explorationResidents:new Map(),
  explorationTerrain:{activate(){context.explorationActive=true;return {x:0,y:.6,z:0,yaw:0};},deactivate(){context.explorationActive=false;},
@@ -21,8 +25,10 @@ vm.runInContext(section('  let minimapRepaintQueued =','  function hoveredStatus
  +section('  function switchFPWorld(','  function cancelFPWarp()'),context);
 const flush=()=>{while(frames.length)frames.shift()();};
 context.requestMinimapRepaint();assert(wrap.hidden);assert.equal(frames.length,0);assert.equal(snapshots,0);
+assert(terrainToggle.hidden);assert.equal(terrainToggle.attributes['aria-pressed'],'true','Terrain starts enabled');
 for(const board of ['Home','Territory','Home']) {
  context.switchFPWorld(true);assert(!wrap.hidden,board+' departure shows Endless minimap');flush();
+ assert(!terrainToggle.hidden,'Endless walking tools show the terrain switch');
  assert(label.textContent.startsWith('Endless · '));
  const before=snapshots;assert(before>0);assert(paints>0);
  assert(context.minimapWorldFromCanvasPoint(120,120));
@@ -30,6 +36,7 @@ for(const board of ['Home','Territory','Home']) {
  // board or resurrect the hidden widget after H / Escape / return travel.
  context.requestMinimapRepaint();assert.equal(frames.length,1);
  context.switchFPWorld(false);assert(wrap.hidden,'Hide immediately on return to '+board);
+ assert(terrainToggle.hidden,'Home hides the Endless minimap setting');
  assert.equal(context.minimapWorldFromCanvasPoint(120,120),null,'Clear stale map interaction');
  flush();assert(wrap.hidden);assert.equal(snapshots,before,'Queued repaint does not sample another world');
  context.redrawMinimap();assert.equal(snapshots,before);
@@ -83,9 +90,30 @@ near(sameBearing.x,220);near(sameBearing.y,120);
 assert.equal(dots.filter(dot=>dot.r===5).length,3,'Only confirmed territory badges are painted');
 context.fp.yaw=Math.PI/2;dots.length=0;context.redrawMinimap();
 const rotatedEdge=dots.find(p=>p.ink==='#55ee88');near(rotatedEdge.x,120);near(rotatedEdge.y,231);
+const beforeToggle={snapshots,terrainTiles,playerArrows};
+context.transportCube.root={parent:{},visible:true,position:{x:pos.x-5,z:pos.z}};
+dots.length=0;terrainToggle.click();flush();
+assert.equal(terrainToggle.attributes['aria-pressed'],'false');
+assert.equal(settings.get('battlebros:minimap-terrain'),'off');
+assert.equal(snapshots,beforeToggle.snapshots,'Off skips the terrain snapshot');
+assert.equal(terrainTiles,beforeToggle.terrainTiles,'Off skips drawing terrain cells');
+assert.equal(playerArrows,beforeToggle.playerArrows+1,'The player arrow still draws');
+assert(dots.some(p=>p.ink==='#55ee88')&&dots.some(p=>p.ink==='#ef4444')&&dots.some(p=>p.ink==='#ffdf57'),
+ 'Territory, defender, and deployed BRO markers still draw');
+dots.length=0;context.fp.yaw=0;context.tickMinimap(2);flush();
+near(dots.find(p=>p.ink==='#55ee88').x,231);
+assert.equal(snapshots,beforeToggle.snapshots,'Periodic marker refreshes also skip the terrain snapshot');
+context.switchFPWorld(false);context.switchFPWorld(true);flush();
+assert.equal(snapshots,beforeToggle.snapshots,'The setting survives leaving and re-entering Endless World');
+terrainToggle.click();flush();
+assert.equal(terrainToggle.attributes['aria-pressed'],'true');
+assert.equal(snapshots,beforeToggle.snapshots+1,'On resumes terrain snapshots');
+assert(terrainTiles>beforeToggle.terrainTiles,'On restores the terrain image');
 context.endlessTerritories.publication=null;dots.length=0;context.redrawMinimap();
 assert(!dots.some(dot=>dot.r===5),'Unavailable publication hides territory badges');
-context.switchFPWorld(false);const hiddenSnapshots=snapshots;context.tickMinimap(2);flush();assert.equal(snapshots,hiddenSnapshots);
+context.switchFPWorld(false);const hiddenSnapshots=snapshots;context.tickMinimap(3);flush();assert.equal(snapshots,hiddenSnapshots);
 assert(html.includes('    tickMinimap(t);'),'The existing main render loop owns refreshes');
 assert(!html.includes('transportMinimapHadBro'),'Refreshes are independent of BRO release');
-console.log('Minimap: Endless-only visibility, throttled refresh, heading rotation, defender markers and territory edge badges passed');
+const diagnostics=section('    // Sample frame intervals and the renderer', '    // Repaint on grid-size change.');
+assert(diagnostics.includes('renderer.info.render')&&!diagnostics.includes('scene.'),'The minimap HUD reads draw counters without visiting the scene');
+console.log('Minimap: Endless-only visibility, throttled refresh, terrain toggle, heading rotation, and player, BRO and territory markers passed');

@@ -188,7 +188,8 @@
   }
   function refresh(){
    if(!request&&host.read){
-    request=Promise.resolve().then(()=>host.read()).then(doc=>{accept(doc);return doc;}).catch(()=>{
+    // The verified publication reader retains identity while a snapshot is current.
+    request=Promise.resolve().then(()=>host.read()).then(doc=>{if(!doc||doc!==publication)accept(doc);return doc;}).catch(()=>{
      publication=null;locationsById.clear();brosById.clear();appearancesById.clear();failed=true;return null;
     }).finally(()=>{request=null;});
    }

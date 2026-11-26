@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { EventEmitter } from 'node:events';
+import { createHash } from 'node:crypto';
 import { createInjectedDriver } from '../wallet/driver.mjs';
 import { createWalletService, walletError } from '../wallet/service.mjs';
 import { walletSettings, assertTrustedPublication } from '../wallet/config.mjs';
+import { createTerritoryPublicationReader } from '../wallet/publication.mjs';
 
 const alice = '0x1111111111111111111111111111111111111111';
 const bob = '0x2222222222222222222222222222222222222222';
@@ -153,4 +155,34 @@ test('trusted deployment is independent of publications and RPC is optional', ()
   assertTrustedPublication(trusted, structuredClone(publication));
   assert.throws(() => assertTrustedPublication(trusted, { ...publication, chainId: '1' }), /configured/);
   assert.throws(() => assertTrustedPublication(trusted, { ...publication, contracts: { ...publication.contracts, bros: alice } }), /contracts/);
+});
+
+test('Endless publication polling reuses only the snapshot verified against the fresh manifest', async () => {
+  const url='https://game.example/manifest.json',deployment={chainId:'31337',deploymentId:alice,contracts:{combat:alice}};
+  const trusted=walletSettings({wallet:{chainId:31337,deployment}});
+  const base={schemaVersion:5,projectionVersion:6,...deployment,battleBros:[],history:[],locations:[]};
+  let manifest,body,offline=false,manifests=0,snapshots=0;
+  function publish(blockHash,path='snapshots/current.json') {
+    const document={...base,snapshot:{blockNumber:'12',blockHash,timestamp:'1'}};
+    body=JSON.stringify(document);
+    manifest={...document,paths:{gameState:path},contentHash:createHash('sha256').update(body).digest('hex')};
+  }
+  const read=createTerritoryPublicationReader(trusted,async (resource,options)=>{
+    assert.equal(options.cache,'no-store');
+    if(String(resource)===url){manifests++;return {ok:!offline,json:async()=>structuredClone(manifest)};}
+    snapshots++;return {ok:true,arrayBuffer:async()=>new TextEncoder().encode(body).buffer};
+  });
+  publish('0x'+'a'.repeat(64));
+  const first=await read(url);
+  assert.equal(await read(url),first);assert.deepEqual([manifests,snapshots],[2,1]);
+  const originalManifest=manifest;
+  manifest={...manifest,snapshot:{...manifest.snapshot,timestamp:'2'}};
+  await assert.rejects(read(url),/identity mismatch/);assert.equal(snapshots,1);
+  manifest=originalManifest;offline=true;
+  await assert.rejects(read(url),/manifest unavailable/);offline=false;
+  publish('0x'+'b'.repeat(64));
+  const changed=await read(url);assert.notEqual(changed,first);
+  assert.notEqual(changed.snapshot.blockHash,first.snapshot.blockHash);assert.equal(snapshots,2);
+  publish(changed.snapshot.blockHash,'snapshots/other.json');
+  await read(url);assert.equal(snapshots,3,'A different snapshot path is verified again');
 });

@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const THREE=require('../vendor/three/three.r128.min.js');
 const fixture=fs.readFileSync('tools/exploration-world.test.js','utf8').split('const {terrain,scene,xrWorldRoot,context}=setup();')[0];
-const setup=new Function('require',fixture+'return setup;')(require);
+const {setup,settleStreaming}=new Function('require',fixture+'return {setup,settleStreaming};')(require);
 const {terrain,context}=setup();terrain.activate();
 const sky=[...terrain.test.islands.values()].filter(b=>b.site.sky);
 assert(sky.length>=2&&sky.length<terrain.test.islands.size/3,'Sparse sky layer above the main fragments');
@@ -49,10 +49,10 @@ assert.equal(terrain.getCell(picked.x,picked.z,id).terrainFloors,picked.level-1,
 assert.equal(terrain.getCell(picked.x,picked.z),lowerBefore,'Axe cannot accidentally mine the floor below');
 // Eviction/reload must retain edits and motion without retaining old GPU objects.
 let disposed=false;body.hull.geometry.addEventListener('dispose',()=>disposed=true);
-terrain.ensureAround(1000,1000);assert(disposed);
+terrain.ensureAround(1000,1000);assert(!body.root.parent);
 terrain.ensureAround(0,0);
 const visitor={pos:new THREE.Vector3(0,20,0),grounded:false};
-for(let i=0;i<100&&terrain.diagnostics().pending;i++)terrain.tick(0,visitor,.6,null);
+settleStreaming(terrain,visitor);assert(disposed);
 assert.equal(terrain.getCell(x,z,id).terrainFloors,level-1,'Sky edits survive eviction');
 assert.equal(terrain.getCell(picked.x,picked.z,id).terrainFloors,picked.level-1,'Axe edits survive eviction');
 assert(terrain.diagnostics().islands<=100&&terrain.diagnostics().sleeping<=128,'Sky layer respects streaming bounds');
