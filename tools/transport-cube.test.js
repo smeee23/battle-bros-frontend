@@ -213,6 +213,84 @@ context.switchFPWorld(false);transport.syncHomeBroPresence();assert.equal(travel
 transport.syncHomeBroPresence({territory:null});assert.equal(traveling.parent,api.worldGroup);assert.equal(registrations(traveling).length,1,'Confirmed departure restores exactly one Home controller');
 transport.resetTransportCube();
 console.log('Defender transport: real actor/controller parking, travel isolation and confirmed departure restoration passed.');
+
+// Run the Home breach adapter with the same real actor and transport controller.
+const breachActor=api.createBattleBroCharacter({character:'longneck',form:1,variant:'ice'});
+context.baseBattleBroPrototype=breachActor;
+context.explorationActive=false;
+const breachWorld={__battleBrosReadModel:{identity:{tokenId:1n}}};
+context.window=breachWorld;
+const fence={kind:'fence',terrain:'stone',fenceSide:'center-x'},crop={kind:'wheat',terrain:'dirt'};
+const air={kind:'house',buildingType:'air-command',terrain:'stone',extras:[{kind:'tuft'}]};
+const weapons={kind:'voxel-build',terrain:'stone',floors:2,appearance:{voxelBuildId:'crystal-mining-rig'}};
+const originals=[['33,30',crop],['34,30',air],['35,30',weapons]];
+const cells=new Map([['32,31',fence],...originals]),cropMesh=new THREE.Mesh(new THREE.BoxGeometry(1,1,1));
+api.worldGroup.add(cropMesh);
+let strike,moved;
+const rubble=[];
+vm.runInNewContext(html.slice(html.indexOf('  // The breach is temporary Home damage.'),html.indexOf('  function fpGroundYAt(')),{
+ window:breachWorld,THREE,worldGroup:api.worldGroup,homeFPTerrain:homeTerrain,baseBattleBroPrototype:breachActor,
+ selectedBroDefendsTerritory:()=>false,explorationActive:false,trainingFacilityOccupiesCell:()=>false,
+ stargateOccupiesCell:()=>false,suppressSave:false,getWorldCell:(x,z)=>cells.get(`${x},${z}`)??{terrain:'stone'},
+ setCellForRestore:(x,z,cell)=>cells.set(`${x},${z}`,cell),prepareTransportBattleBro:transport.pauseTransportBattleBro,
+ bindTransportBattleBro:transport.bindTransportBattleBro,pauseTransportBattleBro:transport.pauseTransportBattleBro,
+ battleBroFamily:()=> 'longneck',syncFPTools(){},ensureTransportCube:transport.ensureTransportCube,
+ makeSceneryRubble(){const marker=new THREE.Group();rubble.push(marker);return marker;},
+ getBoxGeometry:(...size)=>new THREE.BoxGeometry(...size),cellMeshes:{'33,30':{object:cropMesh}},
+ tryScenerySmash(mover,_stuck,target){strike=target;mover.smash={...target,impacted:false};},
+ tickScenerySmash(mover){mover.smash.impacted=true;},finishScenerySmash(mover){mover.smash=null;},
+});
+const breachScene=breachWorld.battleBrosBreachScene;
+let breachState={id:'breach',phase:0,repaired:0,plan:{gap:{x:32,z:31},spawn:{x:32,z:30},attack:{x:33,z:30},
+ inside:['32,30','33,30','34,30','35,30'],repairs:[{x:33,z:30},{x:34,z:30},{x:35,z:30}]}};
+assert(breachScene.open('1',breachState,cell=>{
+ moved=cell;breachState={...breachState,phase:1,landing:cell};breachScene.update(breachState);
+},()=>{}));
+assert.equal(cells.get('32,31').kind,null,'The marked gap is physically open');
+assert.equal(breachScene.savedCell(32,31),fence,'The temporary gap keeps its canonical fence for saving and pricing');
+assert.equal(rubble.filter(marker=>marker.parent).length,3,'The fence and the two other targets are already rubble');
+assert.equal(cells.get('34,30').kind,null,'Air Command is removed from the live scene');
+assert.equal(cells.get('35,30').kind,null,'The weapons platform is removed from the live scene');
+assert.equal(cells.get('34,30').extras,air.extras,'Unrelated details on the same tile survive damage');
+assert.equal(cells.get('33,30'),crop,'The initial attack target remains visible through the windup');
+breachScene.tick(0,1/60);
+assert(strike?.visualOnly&&strike.object===cropMesh,'The BRO starts striking the marked crop');
+breachScene.tick(1/60,1/60);
+assert.equal(cells.get('33,30').kind,null,'The crop disappears on impact');
+for(const [key,cell] of originals){
+ const [x,z]=key.split(',').map(Number);
+ assert.equal(breachScene.savedCell(x,z),cell,'Temporary damage retains each original save and pricing tuple');
+ assert(breachScene.protects(x,z));
+}
+assert(!breachScene.repairTarget(),'Rebuilding waits until the BRO is out and the fence is repaired');
+assert.equal(breachScene.repairAt({x:32,z:31}),false,'Fence placement cannot skip the cube step');
+breachScene.deployed(breachActor,{x:32,z:30});
+assert.equal(moved,undefined,'A redeployment inside the enclosure does not count');
+fp.pos.set(0,.6,0);camera.position.copy(fp.pos);camera.rotation.set(0,0,0);
+assert(transport.throwTransportCube(),'The regular cube can capture the BRO in Home during a breach');
+assert.equal(transport.ensureTransportCube().phase,'recall-flight');
+frames(240);
+assert.equal(breachActor.parent,null);
+assert(transport.throwTransportCube(),'The recalled BRO can be deployed outside the enclosure');
+frames(240);
+assert(moved&&!breachState.plan.inside.includes(`${moved.x},${moved.z}`));
+assert(!breachScene.cubeAvailable(),'The Home cube deactivates after a successful relocation');
+assert(breachScene.repairFence());
+assert.equal(cells.get('32,31').fenceSide,'center-x','Fence repair restores its original placement');
+breachScene.update({...breachState,phase:2});
+for(const [i,[key,cell]] of originals.entries()){
+ assert(breachScene.repairTarget());
+ const restored=cells.get(key);
+ assert.equal(restored.kind,cell.kind);
+ assert.equal(restored.buildingType,cell.buildingType);
+ assert.equal(restored.floors,cell.floors);
+ assert.equal(restored.appearance,cell.appearance);
+ breachScene.update({...breachState,phase:i===2?3:2,repaired:i+1});
+}
+assert(rubble.every(marker=>!marker.parent),'Repairs clear all damage markers');
+breachScene.close();transport.resetTransportCube();delete context.window;
+console.log('Fence breach: temporary gap, visible damage, actual Home capture/redeployment, repair and teardown passed.');
+
 // Real streaming keeps the island supporting a deployed character, even when
 // the player leaves its render window. Recall releases that retention.
 const fixture=fs.readFileSync('tools/exploration-world.test.js','utf8').split('const {terrain,scene,xrWorldRoot,context}=setup();')[0];

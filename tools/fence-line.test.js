@@ -1,9 +1,10 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const THREE=require('../vendor/three/three.r128.min.js');
+const {cellCoreCost}=require('../../battle-bros-backend/packages/shared/src/core-costs.mjs');
 const html=fs.readFileSync('index.html','utf8');
 const world=Array.from({length:20},()=>Array.from({length:20},()=>({terrain:'stone',terrainFloors:1,kind:null,extras:[]})));
-const listeners={},win={};let gold=100n,mutations=0,extrasRendered=0;
+const listeners={},win={};let gold=100n,mutations=0,extrasRendered=0,saves=0,failCell=null;
 const tally=c=>BigInt((c.kind==='fence'?(c.floors||1):0)+(c.extras||[]).filter(e=>e.kind==='fence').reduce((n,e)=>n+(e.floors||1),0))*5n;
 const noop=()=>{};
 const ctx=vm.createContext({THREE,world,GRID:20,MAX_FLOORS:3,BATTLEBROS_MIGRATION_MODE:false,
@@ -11,8 +12,19 @@ const ctx=vm.createContext({THREE,world,GRID:20,MAX_FLOORS:3,BATTLEBROS_MIGRATIO
   selectedTool:{kind:'fence'},ghostRotation:0,ghostPreview:null,xrWorldRoot:new THREE.Group(),
   hoverMesh:{visible:false,position:new THREE.Vector3()},currentHover:null,TOP_H:.18,BUILDABLE_LAND_Y_OFFSET:-.18,
   terrainConsumeLocks:new Map(),stargateOccupiesCell:()=>false,trainingFacilityOccupiesCell:(x,z)=>x===2&&z===2,
+  suppressSave:false,saveState(){saves++;},getResourceSnapshot:()=>gold,restoreMockResourceSnapshot:snapshot=>{gold=snapshot;},
   catalogCellTotals:c=>({goldCost:tally(c)}),editableResourceBigInt:()=>gold,normalizeFenceSide:s=>s||'n',
-  applyCatalogCellMutation(x,z,next){gold-=tally(next)-tally(world[x][z]);world[x][z]=next;mutations++;return true;},
+  applyCatalogCellMutation(x,z,next){
+    if(failCell===x+','+z)return false;
+    if(ctx.BATTLEBROS_MIGRATION_MODE&&!ctx.suppressSave){
+      const changes=[[ctx.serializeCell(x,z,world[x][z]),ctx.serializeCell(x,z,next)]];
+      if(ctx.window.battleBrosPriceHomeEdits?.(changes)===false)return false;
+    }
+    gold-=tally(next)-tally(world[x][z]);world[x][z]=next;mutations++;return true;
+  },
+  setCellForRestore(x,z,before){world[x][z]=before;},
+  serializeCell:(x,z,c)=>[x,z,c.terrain,c.kind,c.floors||1,c.buildingType,c.terrainFloors,null,
+    (c.extras||[]).map(e=>({k:e.kind,f:e.floors||1}))],
   renderCellExtras(){extrasRendered++;},refreshVehiclesForWorldObstacleChange:noop,
   isImmersiveReadOnlyMode:()=>false,rejectMockResourceBuildAction:noop,playMockResourcePlacementSuccess:noop,
   fenceSideFromHover:()=>Math.abs(Math.round(ctx.ghostRotation/(Math.PI/2)))%2?'center-z':'center-x',
@@ -67,6 +79,78 @@ gold=100n;
 world[15][15]={terrain:'stone',kind:'fence',floors:1,fenceSide:'center-z',extras:[]};
 assert(commit([{x:15,z:15,side:'center-z'}]));assert.equal(world[15][15].floors,2,'Same orientation stacks');
 assert(commit([{x:15,z:15,side:'center-x'}]));assert.equal(world[15][15].floors,2);assert.equal(world[15][15].extras[0].fenceSide,'center-x','Opposite orientation intersects');
+
+gold=1000n;
+world[4][11].kind='house';
+for(const [a,b] of [[{x:4,z:11},{x:8,z:11}],[{x:4,z:15},{x:8,z:15}],[{x:4,z:11},{x:4,z:15}],[{x:8,z:11},{x:8,z:15}]]){
+  assert(commit(run(a,b)));
+}
+const hasFence=(x,z,side)=>[world[x][z],...world[x][z].extras].some(o=>o.kind==='fence'&&o.fenceSide===side);
+const assertRectangle=(x1,z1,x2,z2)=>{
+  for(let x=x1;x<=x2;x++)for(const z of [z1,z2])assert(hasFence(x,z,'center-x'),`Horizontal fence at ${x},${z}`);
+  for(let z=z1;z<=z2;z++)for(const x of [x1,x2])assert(hasFence(x,z,'center-z'),`Vertical fence at ${x},${z}`);
+};
+const coreDelta=edits=>edits.reduce((total,[before,after])=>total+cellCoreCost(before,after),0n);
+let core=15n,charges=[],quote;
+ctx.BATTLEBROS_MIGRATION_MODE=true;
+ctx.window.battleBrosPreviewHomeEdits=edits=>{
+  quote=coreDelta(edits);
+  return {funded:quote<=core};
+};
+ctx.window.battleBrosPriceHomeEdits=(edits,write=true)=>{
+  const cost=coreDelta(edits);
+  if(cost>core)return false;
+  if(write){core-=cost;charges.push(cost);}
+  return true;
+};
+const cornerDrag=(from,to)=>{listeners.pointerdown(event(...from));listeners.pointermove(event(...to));};
+before=mutations;
+cornerDrag([40,110],[30,100]);
+assert(state.drag.arms,'Shift-drag detects a perpendicular fence corner');
+assert.equal(quote,16n,'Expansion costs four fence segments');
+assert.equal(state.material.color.getHex(),0xff626b,'Insufficient Core colors the preview red');
+assertRectangle(4,11,8,15);
+listeners.pointerup(event(30,100));
+assert.equal(mutations,before,'An unaffordable expansion leaves all edges intact');
+
+core=16n;const savesBefore=saves;
+cornerDrag([40,110],[30,100]);listeners.pointerup(event(30,100));
+assertRectangle(3,10,8,15);
+assert.equal(world[4][11].kind,'house','A house under a resized corner stays put');
+assert(!hasFence(4,11,'center-x')&&!hasFence(4,11,'center-z'),'Old segments are removed');
+assert.deepEqual(charges,[16n]);assert.equal(core,0n);
+assert.equal(saves,savesBefore+1,'A resize saves once after all edits');
+
+cornerDrag([30,100],[50,120]);
+assert.equal(quote,-32n,'Shrinking previews a refund for eight fence segments');
+listeners.pointerup(event(50,120));
+assertRectangle(5,12,8,15);
+assert.deepEqual(charges,[16n,-32n]);assert.equal(core,32n);
+
+cornerDrag([50,120],[40,110]);listeners.pointercancel(event(40,110));
+assertRectangle(5,12,8,15);assert(!hasFence(4,11,'center-x'));
+assert.equal(charges.length,2,'Cancellation does not charge');
+ctx.terrainConsumeLocks.set('4,11',{});
+cornerDrag([50,120],[40,110]);listeners.pointerup(event(40,110));
+assertRectangle(5,12,8,15);assert.equal(charges.length,2,'A locked destination blocks the entire edit');
+ctx.terrainConsumeLocks.clear();
+
+failCell='4,11';
+cornerDrag([50,120],[40,110]);listeners.pointerup(event(40,110));
+assertRectangle(5,12,8,15);assert(!hasFence(4,11,'center-x'));
+assert.equal(charges.length,2,'A failed write rolls back the whole resize before charging');
+failCell=null;
+
+core=1000n;
+assert(commit(run({x:14,z:2},{x:17,z:2})));
+assert(commit(run({x:14,z:2},{x:14,z:5})));
+assert(commit([{x:16,z:2,side:'center-x'}]));
+cornerDrag([140,20],[130,10]);listeners.pointerup(event(130,10));
+assert(hasFence(17,1,'center-x')&&hasFence(13,5,'center-z'),'Free ends follow their shifted edges');
+assert.equal(world[16][1].floors,2,'A moved fence keeps its existing height');
+assert.equal(charges.at(-1),8n,'Only the additional fence levels are charged');
+console.log('Fence corner dragging: expansion, contraction, Core quote and settlement, existing occupants and atomic rejection passed.');
+
 const buttons=['center-z','center-x'].map(side=>({dataset:{fenceSide:side},setAttribute(k,v){this[k]=v;}}));
 const stored={};let ghostUpdates=0;
 const orientationCtx=vm.createContext({singleFenceSide:'center-x',ghostRotation:0,document:{querySelectorAll:()=>buttons},localStorage:{setItem(k,v){stored[k]=v;}},updateGhostPlacement(){ghostUpdates++;}});

@@ -13,7 +13,8 @@ function element(id){
       return selector.includes(':not(:disabled)')?buttons.filter(button=>!button.disabled):buttons;
     },
     querySelector(selector){
-      return this.querySelectorAll(selector).find(button=>selector.includes('data-tool')?button.dataset.tool==='transport-cube':button.attributes['aria-pressed']==='true');
+      const tool=selector.match(/data-tool="([^"]+)"/)?.[1];
+      return this.querySelectorAll(selector).find(button=>tool?button.dataset.tool===tool:button.attributes['aria-pressed']==='true');
     }});
   return elements.get(id);
 }
@@ -71,7 +72,8 @@ function aimAtSkyIsland(){
 }
 create();assert(!e.tool,'No scanner is created');
 const options=element('fp-tool-options').children;
-assert.equal(options.length,4,'Tool menu has None, Axe, Transport cube and Terrain raiser');
+assert.equal(options.length,5,'The menu includes a context-sensitive Core tool');
+assert(element('fp-tool-menu').querySelector('button[data-tool="feed-core"]').hidden,'Core stays hidden without an active feeding');
 assert.equal(options[2].dataset.tool,'transport-cube');
 equip('transport-cube');assert.equal(e.equipped,'transport-cube');
 equip('hands');
@@ -115,10 +117,12 @@ assert.equal(world[10][10].terrainFloors,1);assert.equal(e.coreCount,1,'A succes
 assert.equal(e.core.material.color.getHex(),0x8b5cf6,'The reward matches the selected BRO’s core color');
 assert.equal(e.core.material.emissive.getHex(),0x8b5cf6);
 assert.equal(element('excavation-core-count').textContent,'1','Inventory shows one Core total');
-assert.equal(context.window.battleBrosMessages.current.text,'Core collected!');
+assert.match(context.window.battleBrosMessages.current.text,/Core collected · 1 this session/);
 assert.equal(e.coreAge,0);tick(.5);
 random=.25;world[10][10].terrainFloors=2;aim(10,10);assert(start());tick(.31);
 assert.equal(e.coreCount,1,'A sky-island roll at the 25% boundary does not award a Core');
+assert.match(context.battleBrosMessages.current.text,/Core collected · 1 this session/,'Another dig keeps the pickup visible');
+context.battleBrosMessages.tick(3);
 assert.equal(context.battleBrosMessages.current.text,'Layer broken · Keep digging for Cores');
 tick(.5);delete terrain.nearbyColumns;
 aim(10,10);assert(start(),'Base layer can be struck');tick(.7);
@@ -142,14 +146,16 @@ assert.equal(e.core.material.color.getHex(),0x4c9fba,'Skin defaults use the BRO�
 assert.equal(element('excavation-core-count').textContent,'3');
 context.isHomeBroUnhatched=()=>true;
 let queuedCores=0;
-context.window.battleBrosCoreInventory={collect(){queuedCores++;return true;}};
+context.window.battleBrosCoreInventory={collect(){queuedCores++;return {tokenId:'1',balance:'5'};}};
 equip('axe');menu(true);options[2].click();
 assert.equal(e.equipped,'axe','An unhatched BRO cannot equip the teleport cube from the tools menu');
 assert.match(context.battleBrosMessages.current.text,/Your BRO is unhatched/);
 press('2','Digit2');
 assert.equal(e.equipped,'axe','The cube shortcut uses the same guard');
+context.battleBrosMessages.clear('cube');
 aimAtSkyIsland();assert(start());tick(.31);
 assert.equal(queuedCores,1,'Mining before hatching sends the Core to the autosaved inventory');
+assert.equal(context.battleBrosMessages.current.text,'Core collected for BRO #1 · 5 Core available');
 assert.equal(e.core.material.color.getHex(),0xff3810,'An unhatched BRO uses the default Core color');
 delete terrain.nearbyColumns;
 delete context.window.battleBrosCoreInventory;
@@ -294,3 +300,39 @@ assert(!e.shots.some(s=>s.active||s.mesh.visible));assert.equal(e.shots.length,8
 context.explorationActive=false;context.api.syncFPTools(true);
 assert.equal(e.equipped,'hands');assert(!e.raiser.visible&&!e.miningAxe.visible);
 console.log('Terrain raiser: ranged shots, travel time, upward/airborne aim, cover, protections, cancellation, bounded pool, tall columns and headroom passed.');
+
+{
+  const group=new THREE.Group(),bro=new THREE.Group(),scene=new THREE.Scene();group.add(bro);
+  const tile={terrain:'stone',terrainFloors:1},wall={...tile,kind:'fence'};
+  const home={getCell:(x,z)=>Math.abs(x)>9||Math.abs(z)>9?null:x===3&&z===0?wall:tile,
+    worldToCell:(x,z)=>({x:Math.round(x),z:Math.round(z)}),cellToWorld:(x,z)=>({x,z}),groundYAt:()=>0,
+    canExcavate(x,z){const cell=this.getCell(x,z);return !!cell&&!cell.kind;}};
+  const events=[],win={battleBrosCoreFeedingData:{available:()=>true,
+    drop(){events.push('reserve');return 'feed';},cancel(){events.push('release');},eat:id=>events.push(id)}};
+  vm.runInNewContext(section('  // Feeding uses the normal family-specific gaits.', '  // The breach is temporary Home damage.'),{
+    window:win,THREE,scene,worldGroup:group,homeFPTerrain:home,baseBattleBroPrototype:bro,
+    fpToolsAvailable:()=>true,explorationActive:false,selectedBroDefendsTerritory:()=>false,
+    battleBroTerrain:require('../assets/battlebro-terrain.js'),excavation:{core:new THREE.Mesh(new THREE.OctahedronGeometry(),new THREE.MeshStandardMaterial())},
+    excavationCoreColor:()=>0xacefff,syncFPTools(){},
+  });
+  const feeding=win.battleBrosCoreFeedingScene;
+  const target=x=>({x,z:0,wx:x,wz:0,y:0,cell:tile});
+  assert(!feeding.canAim(target(7)));
+  assert(feeding.canAim(target(6)),'Six tiles at the lowest terrain level is valid');
+  feeding.click(target(6));
+  assert(bro.userData.coreFeeding);
+  feeding.click(target(6));
+  assert.deepEqual(events,['reserve','release']);
+  feeding.click(target(6));
+  let x=0,z=0;
+  for(let steps=0;bro.userData.coreFeeding&&steps<15;steps++){
+    const [dx,dz]=bro.userData.coreFeeding.direction({cellX:x,cellZ:z});
+    x+=dx;z+=dz;
+    assert(home.canExcavate(x,z),'The planned route goes around the fence');
+    bro.position.set(x,0,z);feeding.tick(steps);
+  }
+  assert.equal(x,6);assert.equal(z,0);
+  assert.deepEqual(events,['reserve','release','reserve','feed']);
+  assert(!bro.userData.coreFeeding,'Normal navigation resumes after eating');
+}
+console.log('Feed Core: six-tile base-level placement, detour, pickup, reservation and consumption passed.');

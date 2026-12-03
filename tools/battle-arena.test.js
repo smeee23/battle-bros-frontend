@@ -1,5 +1,5 @@
 'use strict';
-const assert=require('node:assert/strict'),fs=require('node:fs'),Module=require('node:module'),path=require('node:path');
+const assert=require('node:assert/strict'),fs=require('node:fs'),Module=require('node:module'),path=require('node:path'),vm=require('node:vm');
 const makeArena=require('../assets/battle-arena.js');
 const filename=path.resolve('tools/rock-battlebro.test.js'),fixture=new Module(filename,module);fixture.filename=filename;fixture.paths=Module._nodeModulePaths(path.dirname(filename));
 fixture._compile(fs.readFileSync(filename,'utf8').split('const api = context.api;')[0]+'module.exports={api:context.api,THREE};',filename);
@@ -50,4 +50,26 @@ const branch=source.slice(source.indexOf('    if (battleArenaView.active) {'),so
 assert(branch.includes('renderer.render(arena.scene,arena.camera)')&&branch.includes('return;'),'Arena uses existing frame loop and pauses home simulation');
 const arenaCode=fs.readFileSync('assets/battle-arena.js','utf8');
 assert(!/requestAnimationFrame|setInterval|telekineticRockThrow|setCell\(/.test(arenaCode),'No second loop, combat or terrain mutations');
+
+{
+  const outcomes=[];
+  let starts=0,accept=false;
+  const entry=source.indexOf('  const battleArenaView =');
+  const end=source.indexOf("  document.getElementById('battlebro-arena-action').addEventListener",entry);
+  const window={createBattleArena(){return {startCombat(){starts++;},stopCombat(){},attack(){return {ok:accept};}};},
+    createBattleBroBattleActions(){return {};},battleBrosArenaNeed:{begin(){return attacked=>outcomes.push(attacked);}}};
+  const view=vm.createContext({window,THREE,renderer:{xr:{isPresenting:false}},restoreTelekineticBody(){},setBattleBroExpression(){},
+    document:{body:{classList:{add(){},remove(){}}},getElementById(){return {focus(){}};}},
+    tickBattleBroArenaActor(){},LAVA_WRIST_ABOVE_GROUND:0,BATTLEBRO_CHARACTER_FORMS:{}});
+  vm.runInContext(source.slice(entry,end)+'\nthis.arena={enterBattleArena,exitBattleArena,throwArenaAttack};',view);
+  const controls=view.arena;
+  controls.enterBattleArena();controls.throwArenaAttack(0);controls.exitBattleArena();
+  assert.deepEqual(outcomes,[false],'A rejected attack cannot satisfy the Need');
+  controls.enterBattleArena();accept=true;controls.throwArenaAttack(1,true);
+  controls.enterBattleArena();
+  assert.equal(starts,2,'Opening an already active Arena does not reset progress');
+  assert.deepEqual(outcomes,[false],'An accepted attack still waits for exit');
+  controls.exitBattleArena();controls.exitBattleArena();
+  assert.deepEqual(outcomes,[false,true],'A qualifying Arena exit reports exactly once');
+}
 console.log('battle arena: scene landmarks, instanced stands, two grounded opposing characters, camera/reset/portrait framing and training-system isolation OK');

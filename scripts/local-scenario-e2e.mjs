@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
+import {generatePrivateKey,privateKeyToAccount} from 'viem/accounts';
 import {startLocalDev} from './local-dev.mjs';
 import {walletSettings} from '../wallet/config.mjs';
 import {createTransactionService} from '../wallet/transactions.mjs';
 import {createTerritoryClaim} from '../wallet/territory-claim.mjs';
 import {createPracticeChallenge} from '../wallet/practice-challenge.mjs';
-import {createNeedsService} from '../wallet/needs.mjs';
-const player='0x0000000000000000000000000000000000001234';
+import {createNeedsService,defaultNeedRegistry} from '../wallet/needs.mjs';
+import {createAppearanceNeed} from '../wallet/appearance-need.mjs';
+import {createWorldClient} from '../wallet/worlds.mjs';
+import {defaultAppearance} from '../../battle-bros-backend/packages/shared/src/world-save.mjs';
+const signer=privateKeyToAccount(generatePrivateKey()),player=signer.address;
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 async function until(check,label){const deadline=Date.now()+45000;while(Date.now()<deadline){if(await check())return;await delay(200);}throw Error('Timed out: '+label);}
 let stack,transactions,needs;
@@ -22,7 +26,9 @@ try {
   assert(BigInt(bro(1).projectedReserves[0])>=10n,'BRO 1 has usable Attack power');
   assert(BigInt(bro(2).projectedReserves[1])>=10n,'BRO 2 has usable Defend power');
   assert(bro(8).projectedReserves.every(power=>BigInt(power)>=10n),'BRO 8 has usable power in all three lanes');
-  for(const id of [1,2]){assert.equal(bro(id).need.active,true);assert.equal(bro(id).need.activity.type,'care');}
+  assert.equal(bro(1).need.active,true);assert.equal(bro(1).need.activity.type,'appearance');
+  assert.equal(bro(2).level,'3');assert(BigInt(bro(2).xp)>=510n);assert.equal(bro(2).locationId,null);
+  assert.equal(bro(2).need.active,true);assert.equal(bro(2).need.activity.type,'air-command');
   for(const id of [3,4]){assert.equal(bro(id).level,'2');assert(BigInt(bro(id).xp)>=250n);assert.equal(bro(id).need.active,false);}
   assert.equal(bro(3).locationId,'2');assert.equal(bro(4).locationId,null);
   for(const id of [5,6]){assert.equal(bro(id).hatchedAt,'0');assert.equal(bro(id).need.active,false);}
@@ -34,12 +40,24 @@ try {
   await assert.rejects(stack.provider.send('eth_sendTransaction',[{from:player,to:player,value:'0x0'}]));
   await stack.provider.send('hardhat_impersonateAccount',[player]);
   const settings=walletSettings(stack.runtime,'127.0.0.1');
-  const wallet={settings,getState:()=>({address:player,chainId:31337,status:'connected'}),subscribe:fn=>{fn(wallet.getState());return()=>{};},session:async()=>({address:player,assertCurrent:async()=>{},provider:{request:({method,params=[]})=>stack.provider.send(method,params)}})};
+  const wallet={settings,getState:()=>({address:player,chainId:31337,status:'connected'}),subscribe:fn=>{fn(wallet.getState());return()=>{};},
+    session:async()=>({address:player,assertCurrent:async()=>{},provider:{request({method,params=[]}){
+      return method==='eth_signTypedData_v4'?signer.signTypedData(JSON.parse(params[1])):stack.provider.send(method,params);
+    }}})};
+  const values=new Map(),storage={getItem:key=>values.get(key),setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key)};
+  const worlds=createWorldClient({wallet,apiUrl:stack.runtime.worldApiUrl,origin:stack.origin,storage,
+    fetcher:(url,options)=>fetch(url,{...options,headers:{...options.headers,Origin:stack.origin}})});
+  const registry=defaultNeedRegistry();
+  registry.register(createAppearanceNeed({worlds,storage,scope:settings.instanceId}));
   transactions=createTransactionService({wallet,settings,manifestUrl});
-  needs=createNeedsService({wallet,transactions,refresh:async()=>needs.update(await publication())});needs.update(doc);
+  needs=createNeedsService({wallet,transactions,registry,refresh:async()=>needs.update(await publication())});needs.update(doc);
   assert.equal(needs.list().length,2);
   const assignment=needs.list().find(n=>n.bro.tokenId==='1').assignment.id;
-  await needs.start(assignment);assert.equal(needs.list().find(n=>n.assignment.id===assignment).status,'ready');
+  await needs.start(assignment);
+  assert.equal(needs.list().find(n=>n.assignment.id===assignment).status,'in-progress');
+  await worlds.creditCores('1',[crypto.randomUUID()]);
+  await worlds.save({kind:'appearance',id:'1'},{...defaultAppearance(),skin:'ice'},'0');
+  assert.equal(needs.list().find(n=>n.assignment.id===assignment).status,'ready');
   const care=await needs.complete(assignment);
   await until(async()=>{await transactions.poll();return transactions.list().find(r=>r.id===care.id).phase==='reflected';},'care confirmation and publication');
   needs.update(await publication());assert.deepEqual(needs.list().map(n=>n.bro.tokenId),['2']);
@@ -57,5 +75,5 @@ try {
   const claim=await createTerritoryClaim({transactions,settings})({locationId:'3',tokenId:'4',defenseWeights:[10000,0,0]});
   await until(async()=>{await transactions.poll();return transactions.list().find(r=>r.id===claim.id).phase==='reflected';},'claim confirmation and publication');
   const after=await publication();assert.equal(after.battleBros.find(b=>b.tokenId==='4').locationId,'3');
-  console.log('PASS: eight-BRO scenario → real battles/levels/care/territories → challenge location 2 → mock VRF and confirmed settlement → owned Needs review and care transaction → open territory claim → confirmed publications.');
+  console.log('PASS: eight-BRO scenario with a level 3 Air Command Need → signed appearance save and care → challenge and settlement → open territory claim.');
 } finally {needs?.destroy();transactions?.stop();await stack?.stop();}

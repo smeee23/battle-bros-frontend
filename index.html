@@ -4407,6 +4407,10 @@
   .battle-history-modal { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 18px; background: rgba(31, 26, 19, .55); backdrop-filter: blur(5px); }
   .battle-history-modal[hidden] { display: none; }
   .battle-history-dialog { width: min(780px, 100%); max-height: min(820px, calc(100vh - 36px)); overflow: auto; padding: 20px; border: 1px solid rgba(120, 92, 48, .25); border-radius: 20px; background: #faf6eb; box-shadow: 0 24px 70px rgba(23, 18, 12, .35); color: #312b22; }
+  #air-command-menu { position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center; padding: 16px; background: #07121a99; }
+  #air-command-menu [hidden], #air-command-menu[hidden] { display: none; }
+  #air-command-menu > section { width: min(440px, 100%); }
+  #air-command-menu .air-command-options, #air-command-search, #air-command-results { display: grid; gap: 8px; margin-block: 10px; }
   .battle-history-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
   .battle-history-head h2 { margin: 0; font: 700 20px/1.2 'Orbitron', sans-serif; }
   .battle-history-subtitle { margin: 5px 0 0; color: #756a5b; font-size: 11px; }
@@ -4509,7 +4513,7 @@
   #hatch-review-details input, #hatch-review-details select { box-sizing:border-box; width:100%; padding:9px; border:1px solid #b9ad96; border-radius:8px; background:#fffaf0; color:inherit; font:inherit; }
   #hatch-review-details fieldset { margin:12px 0; border:1px solid #b9ad96; border-radius:8px; padding:8px 12px; }
   #hatch-review-details legend { font-size:12px; padding:0 4px; }
-  #hatch-home-steps { margin:8px 0; padding-left:22px; font-size:12px; line-height:1.6; }
+  #hatch-home-steps, #need-review-home-checklist { margin:8px 0; padding-left:22px; font-size:12px; line-height:1.6; }
   #hatch-home-steps button { padding:2px 4px; border:0; border-radius:4px; background:transparent; color:inherit; font:inherit; text-align:left; cursor:pointer; }
   #hatch-home-steps button:hover, #hatch-home-steps button:focus-visible { background:#eadbb9; }
   #hatch-home-steps [aria-current="step"] { font-weight:700; }
@@ -4650,7 +4654,7 @@
       <summary>Needs</summary>
       <article id="unhatched-home-controls" hidden>
         <div class="battlebro-panel-grid"><span>Need</span><strong>Get Home Ready</strong></div>
-        <button id="hatch-review-open" type="button" aria-haspopup="dialog">Review Care</button>
+        <button id="hatch-review-open" type="button" aria-haspopup="dialog">Review Needs</button>
         <button class="btn" id="hatch-submit" type="button" disabled>Hatch</button>
         <p class="battlebro-panel-note" id="hatch-submit-status" role="status" aria-live="polite"></p>
       </article>
@@ -4683,7 +4687,6 @@
     <div class="battlebro-panel-section">
       <h3>Excavation Cores</h3>
       <div id="excavation-inventory" aria-live="polite">Cores: <b id="excavation-core-count">0</b></div>
-      <button id="excavation-core-spend" class="btn battlebro-info-action" type="button" disabled>Spend 1 Core</button>
       <p id="excavation-core-status" class="battlebro-panel-note" role="status">Select a BRO to save Cores across sessions.</p>
       <p class="battlebro-panel-note">Dig up Cores that match your selected BRO’s core color.</p>
       <p class="battlebro-panel-note">Enter Walk mode, then open Tools (Q) to equip the axe.</p>
@@ -4707,6 +4710,26 @@
     <span class="battlebro-mock-badge" id="battlebro-source-badge">NOT CONNECTED</span>
   </aside>
   </div>
+  <div id="air-command-menu" hidden>
+    <section class="battle-history-dialog" role="dialog" aria-modal="true" aria-labelledby="air-command-title">
+      <div class="battle-history-head">
+        <h2 id="air-command-title">Air Command</h2>
+        <button id="air-command-close" class="battle-history-close" type="button" aria-label="Close Air Command">&times;</button>
+      </div>
+      <div class="air-command-options">
+        <button class="btn" type="button" data-air-route="home">Home flyby · No combat</button>
+        <button class="btn" type="button" data-air-route="home-combat">Home flyby · Combat</button>
+        <button class="btn" type="button" data-air-route="random">Random neighbor flyby · Combat</button>
+        <button class="btn" type="button" data-air-route="search">Search for a neighbor · Combat</button>
+      </div>
+      <div id="air-command-search" hidden>
+        <label for="air-command-query">BRO name or token ID</label>
+        <input id="air-command-query" type="search" autocomplete="off">
+        <div id="air-command-results"></div>
+      </div>
+      <p id="air-command-status" class="battlebro-panel-note" role="status" hidden></p>
+    </section>
+  </div>
   <section id="need-review-popup" class="battle-history-dialog" role="dialog" aria-labelledby="need-review-title" hidden>
     <div class="battle-history-head">
       <h2 id="need-review-title"></h2>
@@ -4718,10 +4741,15 @@
       <p class="battlebro-panel-note" id="need-review-description" hidden></p>
     </div>
     <div id="need-review-activity" hidden>
+      <p class="battlebro-panel-note" id="need-review-home-status" role="status"></p>
+      <ul id="need-review-home-checklist" aria-label="Home requirements"></ul>
+      <button class="btn" id="need-review-save-home" type="button" hidden>Save world</button>
       <p class="battlebro-panel-note" id="need-review-status" role="status"></p>
       <p class="battlebro-panel-note" id="need-review-error" role="status" hidden></p>
+      <button class="btn" id="need-review-repair" type="button" hidden>Repair fence</button>
       <button class="btn" id="need-review-start" type="button" hidden>Start activity</button>
       <button class="btn" id="need-review-cancel" type="button" hidden>Cancel activity</button>
+      <button class="btn" id="need-review-confirm" type="button" hidden>Confirm care</button>
     </div>
     <div id="hatch-review-details" hidden>
       <ol id="hatch-home-steps" aria-label="Home preparation"></ol>
@@ -5795,6 +5823,7 @@
   <script src="assets/battlebro-jump.js"></script>
   <script src="assets/transport-cube.js"></script>
   <script src="assets/unhatched-home.js"></script>
+  <script src="build/home-layout.js"></script>
   <script src="assets/hatch-home.js"></script>
   <script src="assets/astronaut-guide.js"></script>
   <script src="assets/bro-appearance.js"></script>
@@ -6000,6 +6029,7 @@
     if (status) status.textContent = 'Confirmed snapshot block ' + model.snapshot.blockNumber.toString() + '. ' + sourceLabel;
     if (badge) badge.textContent = 'CONFIRMED TERRITORY V2';
     window.__battleBrosReadModel = model;
+    window.battleBrosSyncCoreSelection?.();
     if(typeof syncHomeBroPresence==='function')syncHomeBroPresence(model);
     window.syncDefenseWeightVisibility?.();
   }
@@ -6059,12 +6089,17 @@
         window.updateUnhatchedHome?.(model,{chainId:game.chainId,deploymentId:game.deploymentId});
         window.battleBrosAppearanceBridge?.select(model,{chainId:game.chainId,deploymentId:game.deploymentId});
       }
-      else {status.textContent='No matching BattleBro in the confirmed territory publication. Use token lookup to browse.';badge.textContent='CONFIRMED TERRITORY V2';}
+      else {
+        window.battleBrosSyncCoreSelection?.();
+        status.textContent='No matching BattleBro in the confirmed territory publication. Use token lookup to browse.';
+        badge.textContent='CONFIRMED TERRITORY V2';
+      }
       battleBrosPublicationContext=publication;
       document.getElementById('battlebro-territory-action').href='territory.html?manifestUrl='+encodeURIComponent(manifestUrl.href);
       return publication;
     } catch(error) {
       activeBattleBroReadModel=null;battleBrosPublicationContext=null;window.__battleBrosReadModel=null;
+      window.battleBrosSyncCoreSelection?.();
       setBattleBroFrontendState(BATTLEBRO_FRONTEND_EMPTY);
       status.textContent='Public state unavailable: '+error.message;
       badge.textContent='DATA UNAVAILABLE';
@@ -7534,7 +7569,8 @@
       state.controls[role].updateSwatch?.();
     }
     window.battleBrosTrainingWeights?.begin(window.__battleBrosReadModel,window.__battleBrosWeightScope);
-    state.saved.appearance=Object.fromEntries(Object.entries(state.controls).map(([role,control])=>[role,control.value]));
+    const acceptedAppearance=window.battleBrosAcceptedAppearance?.();
+    state.saved.appearance=acceptedAppearance?{skin:acceptedAppearance.skin,...acceptedAppearance.colors}:trainingAppearanceValues();
     updateTrainingAppearanceSave();
     refreshTrainingDisplay();resetTransportCube(false);fpKeys.clear();leaveExcavation();
     fpToolMenu.hidden=true;
@@ -7549,7 +7585,8 @@
   }
   function trainingAppearanceValues(){return Object.fromEntries(Object.entries(trainingAppearance.controls).map(([role,control])=>[role,control.value]));}
   function trainingAppearanceDirty(){
-    return !!trainingAppearance.saved?.appearance&&JSON.stringify(trainingAppearanceValues())!==JSON.stringify(trainingAppearance.saved.appearance);
+    const saved=trainingAppearance.saved?.appearance;
+    return !!saved&&Object.entries(trainingAppearanceValues()).some(([role,value])=>value!==saved[role]);
   }
   function updateTrainingAppearanceSave(){
     document.getElementById('training-appearance-done').disabled=!trainingAppearance.active||trainingAppearance.saving||!trainingAppearanceDirty();
@@ -7597,13 +7634,13 @@
     if(resume&&state.saving)return;
     if(resume&&trainingHasUnsavedChanges()&&window.confirm&&!window.confirm('Discard unsaved training changes and return outside? Saved changes are kept. Transactions already submitted will continue.'))return;
     window.battleBrosTrainingWeights?.finish();
-    {
+    if(resume){
       for(const [role,value] of Object.entries(state.saved.appearance))state.controls[role].value=value;
       changeTrainingAppearance(false);
     }
     state.active=false;state.cooldown=2;
-    // Leaving only discards unsaved previews; saves happen inside the facility.
-    const commit={pending:false};
+    // An explicit exit discards the preview. Interrupted sessions keep their local draft.
+    const commit={pending:false,discard:resume};
     if(typeof CustomEvent==='function')document.dispatchEvent?.(new CustomEvent('battlebros:training-exited',{detail:commit}));
     if(state.drag && renderer.domElement.hasPointerCapture(state.drag.id))renderer.domElement.releasePointerCapture(state.drag.id);
     state.drag=null;
@@ -15543,7 +15580,7 @@ stone(torso, [0.39, 0.33, 0.44], 'greaterCrookedCollar', [0.17, 3.47, 0.05], mat
   // Walking impacts include the full planted support footprint, not just the route tile.
   function tickBipedSceneryContacts(mover,dt) {
     const root=mover.root;
-    if(!['juggernaut','monsters'].includes(root.userData.characterFamily)
+    if(root.userData.coreFeeding||!['juggernaut','monsters'].includes(root.userData.characterFamily)
       || !mover.terrainContacts || root.userData.previewHome || mover.smash
       || root.userData.terrainConsume || root.userData.rockThrow) return;
     mover.sceneryContactWait=(mover.sceneryContactWait||0)-dt;
@@ -15741,7 +15778,7 @@ stone(torso, [0.39, 0.33, 0.44], 'greaterCrookedCollar', [0.17, 3.47, 0.05], mat
       a.impacted=true;
       // The scenery is a local visual world. Never route this through resource accounting.
       if(a.terrainSmash && !validateTerrainConsume(mover,a,a,true).ok) {finishScenerySmash(mover);return true;}
-      const ok=withSetCellMutationAuthority(a.terrainSmash?'terrain-consume':'scenery-smash',()=>setCell(a.x,a.z,
+      const ok=a.visualOnly||withSetCellMutationAuthority(a.terrainSmash?'terrain-consume':'scenery-smash',()=>setCell(a.x,a.z,
         a.terrainSmash ? {...a.cell,terrainFloors:a.level-1,animate:false,impactDust:false} : {
         terrain:a.cell.terrain,terrainFloors:a.cell.terrainFloors,kind:null,extras:[],sceneryRubble:true,animate:false,impactDust:false}));
       if(ok===false) {finishScenerySmash(mover);return true;}
@@ -15813,7 +15850,8 @@ stone(torso, [0.39, 0.33, 0.44], 'greaterCrookedCollar', [0.17, 3.47, 0.05], mat
     if (!mover?.root?.parent || !target || !Number.isInteger(target.x) || !Number.isInteger(target.z)
       || target.x < 0 || target.z < 0 || target.x >= GRID || target.z >= GRID) return {ok:false, reason:'invalid-target'};
     const {x,z} = target, cell = getWorldCell(x,z), key = x+','+z;
-    if (trainingFacilityOccupiesCell(x, z) || !cell || cell.kind || cell.extras?.length || !terrainConsumeMaterial(cell.terrain)) return {ok:false, reason:'non-terrain'};
+    if (trainingFacilityOccupiesCell(x, z) || globalThis.window?.battleBrosBreachScene?.protects(x,z) ||
+      !cell || cell.kind || cell.extras?.length || !terrainConsumeMaterial(cell.terrain)) return {ok:false, reason:'non-terrain'};
     const actors = [...lavaMonsterMovers,
       ...(typeof minotaurMovers === 'undefined' ? [] : minotaurMovers),
       ...(typeof specterMovers === 'undefined' ? [] : specterMovers)];
@@ -16766,6 +16804,15 @@ stone(torso, [0.39, 0.33, 0.44], 'greaterCrookedCollar', [0.17, 3.47, 0.05], mat
   }
 
   function selectLavaWalkRoute(mover) {
+    const feeding=mover.root.userData.coreFeeding;
+    if(feeding){
+      const direction=feeding.direction(mover);
+      if(!direction)return null;
+      const [dx,dz]=direction,x=mover.cellX+dx,z=mover.cellZ+dz;
+      const step=evaluateLavaTerrainStep(x,z,mover);
+      if(step.grade==='BLOCKED'){feeding.blocked();return null;}
+      return {x,z,yaw:Math.atan2(dx,dz),plan:step.plan};
+    }
     const locomotionImpact=usesBipedSupportGait(mover.root);
     if (!locomotionImpact&&tryScenerySmash(mover, (mover.blockedAttempts || 0) >= 2)) return null;
     const now = mover.traversalClock || 0, yaw = mover.root.rotation.y;
@@ -16909,7 +16956,7 @@ stone(torso, [0.39, 0.33, 0.44], 'greaterCrookedCollar', [0.17, 3.47, 0.05], mat
 
   function chooseLavaWalkTarget(mover) {
     const route = mover.animationNavigation ? mover.animationNavigation.selectRoute(mover)
-      : selectJuggernautJogRoute(mover)||selectJuggernautImpactRoute(mover)||selectLavaWalkRoute(mover);
+      : (mover.root.userData.coreFeeding?null:selectJuggernautJogRoute(mover)||selectJuggernautImpactRoute(mover))||selectLavaWalkRoute(mover);
     if (route) {
       const cellX = route.x, cellZ = route.z;
       mover.terrainPlan = route.plan;
@@ -17993,9 +18040,11 @@ stone(torso, [0.39, 0.33, 0.44], 'greaterCrookedCollar', [0.17, 3.47, 0.05], mat
   }
 
   function chooseMinotaurWalkTarget(mover) {
-    if (mover.parts.neckPivot && Math.random() < .12 && tryStartLongneckSprint(mover)) return true;
-    if (tryScenerySmash(mover, (mover.smashFailedSearches || 0) >= 2)) return true;
-    for (const direction of randomizedWalkingDirections()) {
+    const feeding=mover.root.userData.coreFeeding;
+    if (!feeding&&mover.parts.neckPivot && Math.random() < .12 && tryStartLongneckSprint(mover)) return true;
+    if (!feeding&&tryScenerySmash(mover, (mover.smashFailedSearches || 0) >= 2)) return true;
+    const next=feeding?.direction(mover);
+    for (const direction of feeding?(next?[next]:[]):randomizedWalkingDirections()) {
       const cellX = mover.cellX + direction[0];
       const cellZ = mover.cellZ + direction[1];
       if (!isMinotaurWalkableCell(cellX, cellZ, mover)) continue;
@@ -18016,6 +18065,7 @@ stone(torso, [0.39, 0.33, 0.44], 'greaterCrookedCollar', [0.17, 3.47, 0.05], mat
       return true;
     }
     mover.pauseRemaining = .5;
+    if(feeding){if(next)feeding.blocked();return false;}
     mover.smashFailedSearches = (mover.smashFailedSearches || 0) + 1;
     if (mover.root.userData.rig?.neckPivot && tryScenerySmash(mover, true)) return true;
     return tryMinotaurTerrainSmash(mover);
@@ -18421,10 +18471,12 @@ stone(torso, [0.39, 0.33, 0.44], 'greaterCrookedCollar', [0.17, 3.47, 0.05], mat
 
   function chooseSpecterDestination(mover) {
     if(mover.animationNavigation)return mover.animationNavigation.chooseDestination(mover);
-    if (tryScenerySmash(mover, (mover.smashFailedSearches || 0) >= 2)) return true;
+    const feeding=mover.root.userData.coreFeeding;
+    if (!feeding&&tryScenerySmash(mover, (mover.smashFailedSearches || 0) >= 2)) return true;
     const first = Math.floor(Math.random() * MINOTAUR_DIRECTIONS.length);
-    for (let i = 0; i < MINOTAUR_DIRECTIONS.length; i++) {
-      const direction = MINOTAUR_DIRECTIONS[(first + i) % MINOTAUR_DIRECTIONS.length];
+    const next=feeding?.direction(mover);
+    const directions=feeding?(next?[next]:[]):MINOTAUR_DIRECTIONS.slice(first).concat(MINOTAUR_DIRECTIONS.slice(0,first));
+    for (const direction of directions) {
       const cellX = mover.cellX + direction[0];
       const cellZ = mover.cellZ + direction[1];
       if (!specterCellIsAvailable(cellX, cellZ, mover)) continue;
@@ -18449,6 +18501,7 @@ stone(torso, [0.39, 0.33, 0.44], 'greaterCrookedCollar', [0.17, 3.47, 0.05], mat
       return true;
     }
     mover.idleRemaining = .5;
+    if(feeding){if(next)feeding.blocked();return false;}
     mover.smashFailedSearches = (mover.smashFailedSearches || 0) + 1;
     return false;
   }
@@ -21872,11 +21925,11 @@ function neighborStarVector(edge, index) {
   }
 
   function canMutateActiveColony() {
-    return !neighborInspectionState.active;
+    return !neighborInspectionState.active&&!globalThis.window?.battleBrosAirCommand?.active();
   }
 
   function canPersistActiveColony() {
-    return !neighborInspectionState.active;
+    return !neighborInspectionState.active&&!globalThis.window?.battleBrosAirCommand?.active();
   }
 
   function selectedNeighborColonyContext() {
@@ -25646,10 +25699,11 @@ function neighborStarVector(edge, index) {
     saveState();
   }
 
-  function popCellExtra(x, z) {
+  function eraseCellExtraLevel(x, z) {
     if (!world[x] || !world[x][z] || !world[x][z].extras || !world[x][z].extras.length) return false;
     const prevBorderState = borderOverlayState(world[x][z], x, z);
-    const cell=world[x][z],extras=cell.extras.slice(0,-1);
+    const cell=world[x][z],extras=cell.extras.slice(0,-1),lastExtra=cell.extras.at(-1);
+    if((lastExtra.floors||1)>1)extras.push({...lastExtra,floors:lastExtra.floors-1});
     if(typeof window!=='undefined')window.battleBrosPriceHomeEdits?.([[serializeCell(x,z,cell),serializeCell(x,z,{...cell,extras})]]);
     cell.extras=extras;
     if (prevBorderState !== borderOverlayState(world[x][z], x, z)) renderCellTile(x, z, { animate: false });
@@ -27943,6 +27997,8 @@ function neighborStarVector(edge, index) {
   function setCell(x, z, opts) {
     if (terrainConsumeLocks.has(x+','+z) && setCellMutationAuthority !== 'terrain-consume') return false;
     if (neighborInspectionState.active && !neighborInspectionState.applying) return false;
+    if (setCellMutationAuthority!=='restore'&&globalThis.window?.battleBrosAirCommand?.active()) return false;
+    if(setCellMutationAuthority!=='restore'&&globalThis.window?.battleBrosBreachScene?.protects(x,z))return false;
     const { terrain, terrainFloors, kind = null, floors, buildingType, fenceSide, tileDelay = 0, objectDelay = 0, animate = true, impactDust = true, forceTile = false, rotationY, offsetX, offsetZ, appearance } = opts;
     if (setCellMutationAuthority !== 'restore' && (trainingFacilityOccupiesCell(x, z) || stargateOccupiesCell(x, z) || (typeof window!=='undefined' && window.unhatchedHomeOccupiesCell?.(x,z)))) return false;
     if (kind === 'house' && buildingType === 'skyscraper') return false;
@@ -28869,7 +28925,7 @@ function neighborStarVector(edge, index) {
     },
     { id: 'tree',   label: 'Tree',   kind: 'tree',  terrainOverride: 'grass', color: '#6fb442', shortcut: '6', group: 'nature' },
     { id: 'fence', label: 'Plasma Fence', kind: 'fence', color: '#70eaff', shortcut: '7', group: 'build',
-      instructions: 'Hold Shift and drag to place a straight run. Click for one segment. Press Esc or right-click to cancel a run.' },
+      instructions: 'Shift-drag to place a straight run or move an existing corner. Click for one segment. Press Esc or right-click to cancel.' },
     { id: 'rock',   label: 'Rock',   kind: 'rock',  color: '#9b9a8f', shortcut: '8', group: 'nature' },
     { id: 'bridge', label: 'Bridge', kind: 'bridge', terrainOverride: 'water', color: '#8b5a32', shortcut: '9', group: 'build' },
     { id: 'oxygen-plant', label: 'Oxygen Generation Plant', kind: 'oxygen-plant', color: '#c7a858', group: 'infra' },
@@ -29714,17 +29770,8 @@ function neighborStarVector(edge, index) {
     // the main kind go before the main kind itself goes.
     if (cell.extras && cell.extras.length) {
       const lastExtra = cell.extras[cell.extras.length - 1];
-      const extraFloors = lastExtra.floors || 1;
       refundOneMockResourceLevelForErase(lastExtra);
-      if (extraFloors > 1) {
-        lastExtra.floors = extraFloors - 1;
-        renderCellExtras(x, z);
-        refreshVehiclesForWorldObstacleChange(x, z);
-        saveState();
-        return true;
-      }
-      popCellExtra(x, z);
-      return true;
+      return eraseCellExtraLevel(x, z);
     }
     if (cell.kind) {
       const objectFloors = isTrainingCenter(cell) ? 1 : (cell.floors || 1);
@@ -30015,7 +30062,40 @@ function neighborStarVector(edge, index) {
   }
 
   // -------- centered fence line placement --------
-  var fenceLineState = { drag:null, group:null, meshes:[], material:null };
+  var fenceLineState = { drag:null, group:null, meshes:[], material:null, removalMaterial:null };
+  const FENCE_DIRECTIONS = [
+    {side:'center-x',dx:-1,dz:0}, {side:'center-x',dx:1,dz:0},
+    {side:'center-z',dx:0,dz:-1}, {side:'center-z',dx:0,dz:1},
+  ];
+
+  function fenceSegment(cell,side) {
+    if(cell?.kind==='fence' && normalizeFenceSide(cell.fenceSide)===side)return cell;
+    return cell?.extras?.find(extra=>extra.kind==='fence' && normalizeFenceSide(extra.fenceSide)===side);
+  }
+
+  function fenceConnections({x,z}) {
+    const cell=world[x]?.[z];
+    return FENCE_DIRECTIONS.filter(({side,dx,dz})=>
+      fenceSegment(cell,side) && fenceSegment(world[x+dx]?.[z+dz],side));
+  }
+
+  function fenceCornerAt(hit) {
+    const arms=fenceConnections(hit);
+    return arms.length===2 && arms[0].side!==arms[1].side ? arms : null;
+  }
+
+  function traceFenceEdge(start,{side,dx,dz}) {
+    const crossSide=side==='center-x'?'center-z':'center-x';
+    const run=[];
+    let {x,z}=start;
+    for(let segment=fenceSegment(world[x]?.[z],side);segment;segment=fenceSegment(world[x]?.[z],side)){
+      run.push({x,z,side,level:segment.floors||1});
+      if(run.length>1 && fenceSegment(world[x]?.[z],crossSide))break;
+      x+=dx;z+=dz;
+    }
+    return run;
+  }
+
   function centeredFenceRun(start,end,fallback='center-x') {
     const dx=end.x-start.x,dz=end.z-start.z;
     const side=dx || dz ? (Math.abs(dx)>=Math.abs(dz)?'center-x':'center-z') : fallback;
@@ -30024,47 +30104,152 @@ function neighborStarVector(edge, index) {
       z:start.z+(side==='center-z'?i*Math.sign(delta):0),side});
     return run;
   }
-  function planFenceRun(run) {
-    const edits=[];let cost=0n;
-    for(const {x,z,side} of run) {
-      const cell=world[x]?.[z];
-      if(!cell || x<0 || z<0 || x>=GRID || z>=GRID || trainingFacilityOccupiesCell(x,z)
-        || terrainConsumeLocks.has(x+','+z) || (!cell.kind && ['water','lava'].includes(cell.terrain)))return {ok:false,edits:[]};
-      const next={...cell,extras:(cell.extras||[]).map(e=>({...e}))};
-      let level=1;
-      if(cell.kind==='fence' && normalizeFenceSide(cell.fenceSide)===side) {
-        level=(cell.floors||1)+1;if(level>MAX_FLOORS)return {ok:false,edits:[]};
+
+  function planFenceEdits(segments,resize=false) {
+    const cells=new Map();
+    const preview=segments.map(({x,z,side,level})=>({x,z,side,remove:level===0,
+      level:level||fenceSegment(world[x]?.[z],side)?.floors||1}));
+    for(const {x,z,side,level} of segments) {
+      const key=x+','+z,before=world[x]?.[z];
+      if(!before || x<0 || z<0 || x>=GRID || z>=GRID || trainingFacilityOccupiesCell(x,z)
+        || stargateOccupiesCell(x,z) || window.unhatchedHomeOccupiesCell?.(x,z)
+        || terrainConsumeLocks.has(key) || before.buildingType==='skyscraper'
+        || level>MAX_FLOORS || (level && !before.kind && ['water','lava'].includes(before.terrain))) {
+        return {ok:false,edits:[],preview};
+      }
+      if(!cells.has(key))cells.set(key,{x,z,before,next:{...before,extras:[...(before.extras||[])]}});
+      const {next}=cells.get(key);
+      const current=fenceSegment(next,side);
+      if(current && current!==next) {
+        const index=next.extras.indexOf(current);
+        if(level)next.extras[index]={...current,floors:level};
+        else next.extras.splice(index,1);
+      } else if(!level) {
+        Object.assign(next,{kind:null,fenceSide:null,floors:1,appearance:null,rotationY:0,offsetX:0,offsetZ:0});
+      } else if(current) {
         Object.assign(next,{floors:level,rotationY:0,offsetX:0,offsetZ:0});
-      } else if(cell.kind) {
-        const extra=next.extras.find(e=>e.kind==='fence' && normalizeFenceSide(e.fenceSide)===side);
-        if(extra){level=(extra.floors||1)+1;if(level>MAX_FLOORS)return {ok:false,edits:[]};extra.floors=level;}
-        else next.extras.push({kind:'fence',fenceSide:side,floors:1});
-      } else Object.assign(next,{kind:'fence',fenceSide:side,floors:1,buildingType:null,appearance:null,rotationY:0,offsetX:0,offsetZ:0});
-      if(!BATTLEBROS_MIGRATION_MODE)cost+=catalogCellTotals(next).goldCost-catalogCellTotals(cell).goldCost;
-      edits.push({x,z,side,next,level});
-    }
-    return {ok:BATTLEBROS_MIGRATION_MODE || cost<=editableResourceBigInt('gold'),edits,cost};
-  }
-  function commitFenceRun(run) {
-    if(isImmersiveReadOnlyMode() || generationViewLocked)return false;
-    const plan=planFenceRun(run);
-    if(!plan.ok){rejectMockResourceBuildAction(selectedTool);return false;}
-    if(typeof window!=='undefined'&&window.battleBrosPriceHomeEdits&&
-      !window.battleBrosPriceHomeEdits(plan.edits.map(({x,z,next})=>[serializeCell(x,z,world[x][z]),serializeCell(x,z,next)]),false))return false;
-    for(const edit of plan.edits) {
-      const before=world[edit.x][edit.z];
-      if(applyCatalogCellMutation(edit.x,edit.z,edit.next)===false)return false;
-      if(before.kind && !(before.kind==='fence' && normalizeFenceSide(before.fenceSide)===edit.side)) {
-        renderCellExtras(edit.x,edit.z,{animateFrom:Math.max(0,edit.next.extras.length-1)});
-        refreshVehiclesForWorldObstacleChange(edit.x,edit.z);
+      } else if(next.kind) {
+        next.extras.push({kind:'fence',fenceSide:side,floors:level});
+      } else {
+        Object.assign(next,{kind:'fence',fenceSide:side,floors:level,buildingType:null,appearance:null,rotationY:0,offsetX:0,offsetZ:0});
       }
     }
+    const edits=[...cells.values()];
+    if(BATTLEBROS_MIGRATION_MODE)return {ok:true,edits,preview,resize};
+    let cost=0n;
+    for(const edit of edits) {
+      edit.goldDelta=catalogCellTotals(edit.next).goldCost-catalogCellTotals(edit.before).goldCost;
+      cost+=edit.goldDelta;
+    }
+    // Apply refunds first so the mock inventory can fund a net-affordable resize.
+    edits.sort((a,b)=>Number(a.goldDelta>0n)-Number(b.goldDelta>0n));
+    return {ok:cost<=editableResourceBigInt('gold'),edits,preview,resize};
+  }
+
+  function planFenceRun(run) {
+    return planFenceEdits(run.map(({x,z,side})=>{
+      const segment=fenceSegment(world[x]?.[z],side);
+      return {x,z,side,level:segment?(segment.floors||1)+1:1};
+    }));
+  }
+
+  function planFenceCorner(start,end,arms) {
+    if(start.x===end.x && start.z===end.z)return {ok:true,edits:[],preview:[],resize:true};
+    const oldSegments=new Map(),newSegments=new Map();
+    const key=({x,z,side})=>x+','+z+','+side;
+    function moveEdge(run,from,to,{side,dx,dz}) {
+      // A corner needs distinct edges. Keep the endpoint on its original side of the bend.
+      if((to.x-from.x)*dx+(to.z-from.z)*dz<=0)return false;
+      const origin=run[0];
+      for(const segment of run)oldSegments.set(key(segment),segment);
+      for(const segment of centeredFenceRun(from,to,side)){
+        const offset=(segment.x-origin.x)*dx+(segment.z-origin.z)*dz;
+        segment.level=run[Math.max(0,Math.min(run.length-1,offset))].level;
+        newSegments.set(key(segment),segment);
+      }
+      return true;
+    }
+    const blocked={ok:false,edits:[],preview:[],resize:true};
+    for(const arm of arms){
+      const run=traceFenceEdge(start,arm);
+      const anchor=run.at(-1);
+      const moved=arm.side==='center-x'?{x:anchor.x,z:end.z}:{x:end.x,z:anchor.z};
+      if(!moveEdge(run,end,moved,arm))return blocked;
+      if(anchor.x===moved.x && anchor.z===moved.z)continue;
+      const crossSide=arm.side==='center-x'?'center-z':'center-x';
+      if(!fenceSegment(world[anchor.x]?.[anchor.z],crossSide))continue;
+      const connections=fenceConnections(anchor);
+      const returning=connections.find(({side})=>side===crossSide);
+      // At the next bend, stretch its outgoing edge to its fixed endpoint.
+      // Intersections with more branches stay anchored.
+      if(connections.length!==2 || !returning)return blocked;
+      const returnRun=traceFenceEdge(anchor,returning);
+      if(!moveEdge(returnRun,moved,returnRun.at(-1),returning))return blocked;
+    }
+    const changes=[];
+    for(const [id,segment] of oldSegments)if(!newSegments.has(id))changes.push({...segment,level:0});
+    for(const [id,segment] of newSegments) {
+      const existing=fenceSegment(world[segment.x]?.[segment.z],segment.side);
+      if(existing && (!oldSegments.has(id) || (existing.floors||1)===segment.level))continue;
+      changes.push(segment);
+    }
+    return planFenceEdits(changes,true);
+  }
+
+  function fenceCoreEdits(plan) {
+    return plan.edits.map(({x,z,before,next})=>[serializeCell(x,z,before),serializeCell(x,z,next)]);
+  }
+
+  function commitFencePlan(plan) {
+    if(isImmersiveReadOnlyMode() || generationViewLocked)return false;
+    if(!plan.ok){rejectMockResourceBuildAction(selectedTool);return false;}
+    if(!plan.edits.length)return true;
+    const price=window.battleBrosPriceHomeEdits,charges=price?fenceCoreEdits(plan):null;
+    if(price?.(charges,false)===false)return false;
+    const wasSuppressed=suppressSave,applied=[];
+    const resourcesBefore=BATTLEBROS_MIGRATION_MODE?null:getResourceSnapshot();
+    let committed=false;
+    suppressSave=true;
+    try {
+      for(const edit of plan.edits) {
+        if(applyCatalogCellMutation(edit.x,edit.z,{...edit.next,animate:!plan.resize})===false)return false;
+        applied.push(edit);
+        const {x,z,before,next}=edit,extras=before.extras||[];
+        if(extras.length!==next.extras.length || next.extras.some((extra,i)=>extra!==extras[i])){
+          renderCellExtras(x,z,plan.resize?undefined:{animateFrom:Math.max(0,next.extras.length-1)});
+          refreshVehiclesForWorldObstacleChange(x,z);
+        }
+      }
+      if(price?.(charges)===false)return false;
+      committed=true;
+    } finally {
+      if(!committed){
+        for(const {x,z,before} of applied.reverse()){
+          setCellForRestore(x,z,{...before,extras:before.extras||[],animate:false});
+          renderCellExtras(x,z);
+          refreshVehiclesForWorldObstacleChange(x,z);
+        }
+        if(resourcesBefore)restoreMockResourceSnapshot(resourcesBefore);
+      }
+      suppressSave=wasSuppressed;
+    }
+    if(!wasSuppressed)saveState();
     playMockResourcePlacementSuccess(selectedTool);return true;
+  }
+
+  function commitFenceRun(run) {
+    if(isImmersiveReadOnlyMode()||generationViewLocked)return false;
+    if(run.length===1){
+      const result=globalThis.window?.battleBrosBreachScene?.repairAt(run[0]);
+      if(result!==undefined)return result;
+    }
+    return commitFencePlan(planFenceRun(run));
   }
   function cancelFenceLine() {
     if(!fenceLineState)return;
     fenceLineState.drag=null;
     if(fenceLineState.group)fenceLineState.group.visible=false;
+    window.battleBrosMessages?.context('fence-drag',null);
     if(typeof dragMode!=='undefined' && dragMode==='fence-line') {
       dragMode=null;pointerDown=null;lastPointer=null;didDrag=true;
     }
@@ -30072,28 +30257,43 @@ function neighborStarVector(edge, index) {
   function updateFenceLinePreview(end) {
     const state=fenceLineState,drag=state.drag;if(!drag)return;
     drag.end=end;
-    drag.run=centeredFenceRun(drag.start,end,fenceSideFromHover());
-    const plan=planFenceRun(drag.run);
+    const plan=fenceDragPlan(drag,end);
+    const quote=plan.ok && plan.edits.length && window.battleBrosPreviewHomeEdits?.(fenceCoreEdits(plan));
+    const valid=plan.ok && quote?.funded!==false;
+    window.battleBrosMessages?.context('fence-drag',
+      !plan.ok && drag.arms ? 'This fence corner can’t move there.' : quote?.label,
+      {title:drag.arms?'Move fence corner':'Place fence',priority:21});
     if(!state.group) {
       state.group=new THREE.Group();xrWorldRoot.add(state.group);
       state.material=new THREE.MeshBasicMaterial({color:0x70eaff,transparent:true,opacity:.4,depthWrite:false});
+      state.removalMaterial=new THREE.MeshBasicMaterial({color:0xffb274,transparent:true,opacity:.5,depthWrite:false});
     }
-    state.material.color.setHex(plan.ok?0x70eaff:0xff626b);
+    state.material.color.setHex(valid?0x70eaff:0xff626b);
     state.group.visible=true;
-    for(let i=0;i<drag.run.length;i++) {
+    for(let i=0;i<plan.preview.length;i++) {
       if(!state.meshes[i]) {
         const mesh=makeFence('center-x',1);
-        mesh.traverse(n=>{if(n.isMesh){n.material=state.material;n.castShadow=false;n.receiveShadow=false;}});
+        mesh.traverse(n=>{if(n.isMesh){n.castShadow=false;n.receiveShadow=false;}});
         state.group.add(mesh);state.meshes.push(mesh);
       }
-      const {x,z,side}=drag.run[i],mesh=state.meshes[i],p=tilePos(x,z);
+      const {x,z,side,level,remove}=plan.preview[i],mesh=state.meshes[i],p=tilePos(x,z);
+      const material=valid && remove?state.removalMaterial:state.material;
+      if(mesh.userData.previewMaterial!==material){
+        mesh.traverse(n=>{if(n.isMesh)n.material=material;});
+        mesh.userData.previewMaterial=material;
+      }
       mesh.visible=true;mesh.position.set(p.x,BUILDABLE_LAND_Y_OFFSET+TOP_H+terrainRiseAt(x,z)+.01,p.z);
       mesh.rotation.y=side==='center-z'?Math.PI/2:0;
-      mesh.scale.y=fenceHeightForLevel(plan.edits[i]?.level||1)/fenceHeightForLevel(1);
+      mesh.scale.y=fenceHeightForLevel(level)/fenceHeightForLevel(1);
     }
-    for(let i=drag.run.length;i<state.meshes.length;i++)state.meshes[i].visible=false;
+    for(let i=plan.preview.length;i<state.meshes.length;i++)state.meshes[i].visible=false;
     if(ghostPreview)ghostPreview.visible=false;
     hoverMesh.visible=false;markCameraMoving();
+  }
+  function fenceDragPlan(drag,end) {
+    if(drag.arms)return planFenceCorner(drag.start,end,drag.arms);
+    drag.run=centeredFenceRun(drag.start,end,fenceSideFromHover());
+    return planFenceRun(drag.run);
   }
   function homeFenceHit(x,y) {
     if(pickNeighborSlot(x,y))return null;
@@ -30178,6 +30378,11 @@ function neighborStarVector(edge, index) {
 
   renderer.domElement.addEventListener('pointerdown', e => {
     if (fp.active && !fpToolMenu.hidden) return;
+    if(flight.active&&e.button===0&&globalThis.window?.battleBrosAirCommand?.active()&&document.pointerLockElement!==renderer.domElement){
+      e.preventDefault();e.stopPropagation();
+      try{renderer.domElement.requestPointerLock?.()?.catch?.(()=>{});}catch{}
+      return;
+    }
     if (e.button === 2 && fenceLineState.drag) {
       e.preventDefault(); cancelFenceLine(); activePointers.clear();
       renderer.domElement.classList.remove('dragging'); return;
@@ -30215,7 +30420,7 @@ function neighborStarVector(edge, index) {
     if(dragMode==='orbit' && e.shiftKey && selectedTool.kind==='fence' && !isImmersiveReadOnlyMode()) {
       const hit=homeFenceHit(e.clientX,e.clientY);
       if(hit) {
-        dragMode='fence-line';fenceLineState.drag={start:hit,end:hit,run:[]};
+        dragMode='fence-line';fenceLineState.drag={start:hit,end:hit,arms:fenceCornerAt(hit),run:[]};
         pointerDown={x:e.clientX,y:e.clientY};lastPointer={...pointerDown};didDrag=false;
         updateFenceLinePreview(hit);e.preventDefault();return;
       }
@@ -30336,11 +30541,11 @@ function neighborStarVector(edge, index) {
 
     if(dragMode==='fence-line' && fenceLineState.drag) {
       const hit=homeFenceHit(e.clientX,e.clientY);
-      const start=fenceLineState.drag.start;
+      const drag=fenceLineState.drag;
       const moved=Math.hypot(e.clientX-pointerDown.x,e.clientY-pointerDown.y)>DRAG_THRESHOLD;
-      const run=centeredFenceRun(start,moved && hit?hit:start,fenceSideFromHover());
+      const plan=hit && fenceDragPlan(drag,moved?hit:drag.start);
       cancelFenceLine();
-      if(hit)commitFenceRun(run);
+      if(plan)commitFencePlan(plan);
       updateHoverAt(e.clientX,e.clientY);return;
     }
     if (dragMode === 'pinch') {
@@ -30748,6 +30953,10 @@ function neighborStarVector(edge, index) {
   function setCameraMode(mode, modeOpts = {}) {
     const requested = mode === 'soft' ? 'perspective' : mode;
     const effective = ['ortho', 'topdown', 'perspective', 'fp', 'flight'].includes(requested) ? requested : 'ortho';
+    if(!modeOpts.airCommand&&globalThis.window?.battleBrosAirCommand?.active()){
+      if(effective!=='flight'&&flight.active)exitFlightMode();
+      return false;
+    }
     if (effective==='flight' && (typeof isHomeBroUnhatched==='function' && isHomeBroUnhatched())) return false;
     const switchingFirstPersonMode = effective === 'fp' || effective === 'flight';
     if (effective === 'flight' && !flight.active) captureFlightCameraState();
@@ -31922,10 +32131,12 @@ function neighborStarVector(edge, index) {
       fp.yaw=home.yaw;fp.pitch=home.pitch;
     }
     globalThis.battleBrosMessages?.setMode(other?'endless':'home-first-person');
+    if(other)globalThis.battleBrosMessages?.context('fence-breach','');
     fp.vy=0;fp.grounded=true;fp.terrainLift=0;fp.landingTime=0;fp.landingDip=0;
     fpJourney.previous=null;
     resetTransportCube();
     if(!other&&typeof restoreHomeTransportBattleBro==='function')restoreHomeTransportBattleBro();
+    if(!other)globalThis.window?.battleBrosBreachScene?.resume();
     globalThis.window?.refreshUnhatchedHome?.();
     if(typeof syncFPTools==='function')syncFPTools(true);
     if (typeof requestMinimapRepaint === 'function') requestMinimapRepaint();
@@ -32003,7 +32214,9 @@ function neighborStarVector(edge, index) {
   // ---------- frontend excavation ----------
   // Local terrain edits use the active first-person terrain provider.
   function fpToolsAvailable(){return fp.active&&!trainingAppearance.active;}
-  function fpCubeAvailable(){return explorationActive&&fpToolsAvailable();}
+  function fpCubeAvailable(){
+    return (explorationActive||!!globalThis.window?.battleBrosBreachScene?.cubeAvailable())&&fpToolsAvailable();
+  }
   const EXCAVATION_TUNING = Object.freeze({reach:1.8,raiseRange:32,shotSpeed:24,swingSeconds:.65,impactSeconds:.30,skyCoreChance:.25,maxTerrainFloors:4096});
   const excavation = { active:false, coreCount:0,
     time:0, axe:null, core:null, equipped:'hands', coreAge:1,
@@ -32011,13 +32224,9 @@ function neighborStarVector(edge, index) {
   function renderExcavationCores(view) {
     document.getElementById('excavation-core-count').textContent=view?.balance??String(excavation.coreCount);
     document.getElementById('excavation-core-status').textContent=view?.status??'Select a BRO to save Cores across sessions.';
-    const spend=document.getElementById('excavation-core-spend');
-    spend.disabled=!view?.canSpend;
-    spend.textContent=view?.retrySpend?'Retry Core spend':'Spend 1 Core';
     window.battleBrosHatchHome?.updateCore(view);
   }
   window.battleBrosCoreView=renderExcavationCores;
-  document.getElementById('excavation-core-spend').addEventListener('click',()=>window.battleBrosCoreInventory?.spend());
   function excavationCoreColor() {
     const bro=typeof isHomeBroUnhatched==='function'&&isHomeBroUnhatched()?null:baseBattleBroPrototype;
     const selectedColor=BATTLEBRO_COLORS[bro?.userData.colors?.core];
@@ -32048,6 +32257,7 @@ function neighborStarVector(edge, index) {
       && terrainLevelForCell(cell)<terrainRaiseLimit();
   }
   function validTerrainToolCell(target) {
+    if(excavation.equipped==='feed-core')return !!globalThis.window?.battleBrosCoreFeedingScene?.canAim(target);
     return !!target && (excavation.equipped==='raiser'
       ? validTerrainRaiseCell(target.x,target.z,target.islandId)
       : validExcavationCell(target.x,target.z,target.islandId));
@@ -32126,30 +32336,32 @@ function neighborStarVector(edge, index) {
   function equipExcavationTool(tool) {
     if(!FP_TOOLS.some(option=>option.id===tool)||(tool!=='hands'&&!fpToolsAvailable()))return;
     if(tool==='transport-cube'&&!fpCubeAvailable())return;
+    if(tool==='feed-core'&&!globalThis.window?.battleBrosCoreFeedingScene?.available())return;
     if(tool==='transport-cube'&&typeof isHomeBroUnhatched==='function'&&isHomeBroUnhatched()){
       globalThis.battleBrosMessages?.notify('Your BRO is unhatched. Hatch it to use the teleport cube.',{source:'cube',category:'warning'});
       return;
     }
     excavation.equipped=tool; excavation.swing=null;resetTerrainRaiseShots();
 
-    if((tool==='axe'||tool==='raiser') && fp.active && canMutateActiveColony() && !battleArenaView.active){
+    if((tool==='axe'||tool==='raiser'||tool==='feed-core') && fp.active && canMutateActiveColony() && !battleArenaView.active){
       createExcavationVisuals();
       excavation.miningAxe.visible=false;excavation.raiser.visible=false;
       excavation.axe=tool==='raiser'?excavation.raiser:excavation.miningAxe;
       excavation.coreAge=2;excavation.core.visible=false;
       excavation.active=true;
-      excavation.axe.visible=true;
+      excavation.axe.visible=tool!=='feed-core';
       document.getElementById('excavation-reticle').hidden=false;
     }else leaveExcavation();
     for(const button of document.querySelectorAll('#fp-tool-menu button[data-tool]'))
       button.setAttribute('aria-pressed',String(button.dataset.tool===excavation.equipped));
   }
-  const FP_TOOLS=Object.freeze([{id:'hands',label:'None',key:'0'},{id:'axe',label:'Axe',key:'1',kind:'walking-axe',thumbnailOnly:true},{id:'transport-cube',label:'BRO teleport cube',key:'2',kind:'transport-cube',thumbnailOnly:true,thumbnailScale:.7},{id:'raiser',label:'Terrain raiser',key:'3',kind:'walking-raiser',thumbnailOnly:true}]);
+  const FP_TOOLS=Object.freeze([{id:'hands',label:'None',key:'0'},{id:'axe',label:'Axe',key:'1',kind:'walking-axe',thumbnailOnly:true},{id:'transport-cube',label:'BRO teleport cube',key:'2',kind:'transport-cube',thumbnailOnly:true,thumbnailScale:.7},{id:'raiser',label:'Terrain raiser',key:'3',kind:'walking-raiser',thumbnailOnly:true},{id:'feed-core',label:'Core',key:'4'}]);
   const fpToolMenu=document.getElementById('fp-tool-menu');
   const fpToolsToggle=document.getElementById('fp-tools-toggle');
   for(const tool of FP_TOOLS){
     const button=document.createElement('button');button.type='button';button.dataset.tool=tool.id;
     button.setAttribute('aria-pressed',String(tool.id==='hands'));
+    if(tool.id==='feed-core')button.hidden=true;
     if(tool.kind){
       const canvas=document.createElement('canvas');canvas.className='tool-thumb';
       canvas.setAttribute('aria-hidden','true');button.appendChild(canvas);
@@ -32240,12 +32452,15 @@ function neighborStarVector(edge, index) {
   }
   function syncFPTools(resetEquipment=false){
     const available=fpToolsAvailable();
+    const coreButton=fpToolMenu.querySelector('button[data-tool="feed-core"]');
+    const feeding=!!globalThis.window?.battleBrosCoreFeedingScene?.available();
+    if(coreButton){coreButton.hidden=!feeding;coreButton.disabled=!feeding;}
     document.getElementById('fp-tools').hidden=!available;
     fpToolMenu.querySelector('button[data-tool="transport-cube"]').disabled=!fpCubeAvailable();
     if(!available){
       fpToolMenu.hidden=true;fpToolsToggle.setAttribute('aria-expanded','false');
     }
-    if(!available||resetEquipment||(excavation.equipped==='transport-cube'&&
+    if(!available||resetEquipment||excavation.equipped==='feed-core'&&!feeding||(excavation.equipped==='transport-cube'&&
       (!fpCubeAvailable()||(typeof isHomeBroUnhatched==='function'&&isHomeBroUnhatched())))){
       equipExcavationTool('hands');
       if(!fpToolMenu.hidden)fpToolMenu.querySelector('button[aria-pressed="true"]')?.focus();
@@ -32300,12 +32515,15 @@ function neighborStarVector(edge, index) {
     excavation.core.material.emissive.copy(excavation.core.material.color);
     excavation.core.position.set(target.wx,target.y+.12,target.wz);
     excavation.coreAge=0;
-    if(!window.battleBrosCoreInventory?.collect()){
+    const pickup=window.battleBrosCoreInventory?.collect();
+    if(!pickup){
       excavation.coreCount++;
       renderExcavationCores();
     }
     window.battleBrosHatchHome?.recordPreviewCore();
-    return true;
+    return pickup
+      ? 'Core collected for BRO #'+pickup.tokenId+' · '+pickup.balance+' Core available'
+      : 'Core collected · '+excavation.coreCount+' this session. Select an active BRO to autosave future Cores.';
   }
   function startExcavationSwing() {
     if(!fpToolsAvailable() || !excavation.active || !['axe','raiser'].includes(excavation.equipped) || excavation.swing || !canMutateActiveColony())return false;
@@ -32340,10 +32558,16 @@ function neighborStarVector(edge, index) {
     playSfx('knock',.7);
     excavation.fragmentAge=0; excavation.fragmentOrigin={wx:target.wx,wz:target.wz,y:target.y};
     excavation.fragments.material.color.copy(terrainVoxelMaterials(cell.terrain).low.color);
-    const foundCore=!raising&&rollExcavationCore(target);
-    const message=raising?'Terrain raised one layer':foundCore?'Core collected!'
-      :target.islandId?.endsWith(':sky')?'Layer broken · Keep digging for Cores':'Layer broken';
-    globalThis.battleBrosMessages?.notify(message,{source:'terrain-tool',duration:2});
+    const pickup=!raising&&rollExcavationCore(target);
+    const messages=globalThis.battleBrosMessages;
+    if(pickup){
+      messages?.clear?.('terrain-tool');
+      messages?.notify(pickup,{source:'core-pickup',duration:3});
+    }else{
+      const message=raising?'Terrain raised one layer'
+        :target.islandId?.endsWith(':sky')?'Layer broken · Keep digging for Cores':'Layer broken';
+      messages?.notify(message,{source:'terrain-tool',duration:2});
+    }
     return true;
   }
   function resetTerrainRaiseShots() {
@@ -32420,7 +32644,9 @@ function neighborStarVector(edge, index) {
       e.preventDefault();e.stopImmediatePropagation();throwTransportCube();return;
     }
     if(!excavation.active || !fpToolMenu.hidden || e.button!==0)return;
-    e.preventDefault();e.stopImmediatePropagation();startExcavationSwing();
+    e.preventDefault();e.stopImmediatePropagation();
+    if(excavation.equipped==='feed-core')globalThis.window?.battleBrosCoreFeedingScene?.click(pickExcavationTarget());
+    else startExcavationSwing();
   },true);
   window.addEventListener('keydown',e=>{
     // Let the search form handle typing and submission while the world is paused.
@@ -32440,6 +32666,7 @@ function neighborStarVector(edge, index) {
       if(toggle)toggleFPToolMenu();
       else if(tool){
         if(tool.id==='transport-cube'&&!fpCubeAvailable())return;
+        if(tool.id==='feed-core'&&!globalThis.window?.battleBrosCoreFeedingScene?.available())return;
         equipExcavationTool(tool.id);if(!fpToolMenu.hidden)toggleFPToolMenu(false);
       }
       else escapeFP();
@@ -32470,6 +32697,10 @@ function neighborStarVector(edge, index) {
     const target=excavation.target, removable=validTerrainToolCell(target);
     excavation.marker.visible=!!target;
     if(target){excavation.marker.position.set(target.wx,target.y+.014,target.wz);excavation.marker.material.color.setHex(removable?0xffd580:0xcc6666);}
+    if(excavation.equipped==='feed-core'){
+      globalThis.battleBrosMessages?.context('tool',globalThis.window?.battleBrosCoreFeedingScene?.hint(target)??'',{title:'Core equipped',priority:30});
+      return;
+    }
     const swing=excavation.swing;
     updateExcavationAxePose();
     excavation.fragmentAge+=dt;
@@ -33216,6 +33447,8 @@ function neighborStarVector(edge, index) {
     if(Math.hypot(x-fp.pos.x,z-fp.pos.z)<radius+2)return null;
     const support=battleBroTerrain.stand(terrain,shape,x,z,fp.yaw||0,maxY,landingCell.islandId);
     if(!support)return null;
+    if(!explorationActive&&(globalThis.window?.battleBrosBreachScene?.inside(landingCell)||
+      support.samples.some(p=>globalThis.window?.battleBrosBreachScene?.inside(p.cell))))return null;
     const y=support.y;
     if(!explorationActive&&support.samples.some(p=>trainingFacilityOccupiesCell(p.cell.x,p.cell.z)||stargateOccupiesCell(p.cell.x,p.cell.z)))return null;
     if(residentBodyOccupied(source,x,y,z))return null;
@@ -33262,11 +33495,15 @@ function neighborStarVector(edge, index) {
       blocked:transportCubeBlocked,
       playerPosition:()=>fp.pos,recallVisibility:transportRecallVisibility,
       current:source=>!explorationActive&&source?.parent===worldGroup?source:null,
-      pause:pauseTransportBattleBro,prepare:prepareTransportBattleBro,
+      pause:root=>{globalThis.window?.battleBrosBreachScene?.pauseAttack(root);pauseTransportBattleBro(root);},
+      prepare:prepareTransportBattleBro,
       place:root=>activeFPTerrain().group.add(root),
       hover:root=>battleBroFamily(root)==='specter'?SPECTER_HOVER_CLEARANCE:0,
       bind:bindTransportBattleBro,
-      onDeploy:(root,landing)=>{if(explorationActive)endlessTerritories?.requestClaim(landing,landing.cell.islandId);},
+      onDeploy:(root,landing)=>{
+        if(explorationActive)endlessTerritories?.requestClaim(landing,landing.cell.islandId);
+        else globalThis.window?.battleBrosBreachScene?.deployed(root,landing.cell);
+      },
       animate:(root,t,dt)=>{if(explorationActive&&root.userData.transportActor)tickExplorationResidentMotion(root.userData.transportActor,t,dt);},
       visual:root=>{const field=root.userData.looseRocks?.orbitField;
         if(field){field.position.copy(root.position);field.scale.copy(root.scale);field.visible=root.visible;}},
@@ -33294,6 +33531,296 @@ function neighborStarVector(edge, index) {
     }
     transportCubeController?.tick(dt,t);
   }
+
+  // Feeding uses the normal family-specific gaits. Search a bounded area on
+  // placement and hand each gait one validated waypoint at a time.
+  if(typeof window!=='undefined')window.battleBrosCoreFeedingScene=(()=>{
+    const reach=6,directions=[[1,0],[0,1],[-1,0],[0,-1]];
+    let drop=null,piece=null;
+    const host=()=>window.battleBrosCoreFeedingData;
+    const same=(a,b)=>!!a&&!!b&&a.x===b.x&&a.z===b.z;
+    const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+    const broCell=root=>homeFPTerrain.worldToCell(root.position.x,root.position.z);
+    const available=()=>fpToolsAvailable()&&!explorationActive&&!selectedBroDefendsTerritory()&&
+      baseBattleBroPrototype?.parent===worldGroup&&!!host()?.available();
+    const notify=(message,category='info')=>window.battleBrosMessages?.notify(message,{source:'feed-core',category});
+    function route(root,start,goal){
+      const terrain={...homeFPTerrain,characterBlockedAt:(x,z)=>!homeFPTerrain.canExcavate(x,z)};
+      const shape=battleBroTerrain.profile(root);
+      const center=homeFPTerrain.cellToWorld(start.x,start.z);
+      const y=terrain.groundYAt(center.x,center.z);
+      const queue=[{...start,y,yaw:root.rotation.y,parent:null}],seen=new Set([start.x+','+start.z]);
+      for(let i=0;i<queue.length;i++){
+        const node=queue[i],from=terrain.cellToWorld(node.x,node.z);
+        for(const [dx,dz] of directions){
+          const x=node.x+dx,z=node.z+dz,key=x+','+z;
+          if(seen.has(key)||distance(start,{x,z})>reach+2||!terrain.canExcavate(x,z))continue;
+          const point=terrain.cellToWorld(x,z),yaw=Math.atan2(dx,dz);
+          const step=battleBroTerrain.route(terrain,shape,{x:from.x,z:from.z,y:node.y,yaw:node.yaw},point);
+          if(!step)continue;
+          const next={x,z,y:step.y,yaw,parent:node};
+          if(same(next,goal)){
+            const path=[];
+            for(let p=next;p.parent;p=p.parent)path.push({x:p.x,z:p.z});
+            return path.reverse();
+          }
+          seen.add(key);queue.push(next);
+        }
+      }
+      return null;
+    }
+    function clear(){
+      if(!drop)return;
+      delete drop.root.userData.coreFeeding;
+      drop=null;piece.visible=false;
+    }
+    function cancel(){if(drop){clear();host()?.cancel();}}
+    function blocked(){cancel();notify('Your BRO could not reach the Core. Try a clear tile.','warning');}
+    function canAim(target){
+      if(!target||!available())return false;
+      if(drop)return same(target,drop.target);
+      const start=broCell(baseBattleBroPrototype);
+      return !same(start,target)&&distance(start,target)<=reach&&homeFPTerrain.canExcavate(target.x,target.z)&&
+        !['water','lava'].includes(target.cell.terrain);
+    }
+    function click(target){
+      if(!canAim(target))return;
+      if(drop){cancel();notify('Core picked up. Choose a new tile.');return;}
+      const root=baseBattleBroPrototype,start=broCell(root),path=route(root,start,target);
+      if(!path){notify('Your BRO could not reach that tile.','warning');return;}
+      let id;
+      try{id=host().drop();}catch(error){notify(error.message,'warning');return;}
+      if(!piece){
+        piece=new THREE.Mesh(excavation.core.geometry,excavation.core.material.clone());
+        piece.scale.setScalar(2.4);scene.add(piece);
+      }
+      piece.material.color.setHex(excavationCoreColor());piece.material.emissive.copy(piece.material.color);
+      piece.position.set(target.wx,target.y+.18,target.wz);piece.visible=true;
+      drop={root,id,target,path,start};
+      root.userData.coreFeeding={blocked,direction(mover){
+        if(!drop)return null;
+        const at={x:mover.cellX,z:mover.cellZ};
+        if(same(at,target))return null;
+        if(same(at,drop.path[0]))drop.start=drop.path.shift();
+        if(!same(at,drop.start)){
+          drop.path=route(root,at,target);drop.start=at;
+          if(!drop.path){blocked();return null;}
+        }
+        const next=drop.path[0];
+        if(!next)return null;
+        return [next.x-at.x,next.z-at.z];
+      }};
+    }
+    return {available,canAim,click,cancel,syncTools:()=>syncFPTools(),
+      hint:target=>drop?(same(target,drop.target)?'Click to pick up the Core':'Your BRO is on its way to the Core')
+        :canAim(target)?'Click to drop 1 Core':'Aim at a clear tile within six tiles of your BRO',
+      tick(t){
+        if(!drop)return;
+        const {root,target,id}=drop;
+        if(!available()||root!==baseBattleBroPrototype){cancel();return;}
+        if(!homeFPTerrain.canExcavate(target.x,target.z)){blocked();return;}
+        piece.rotation.y=t*2;piece.position.y=target.y+.19+Math.sin(t*4)*.045;
+        if(Math.hypot(root.position.x-target.wx,root.position.z-target.wz)>.23)return;
+        clear();host().eat(id);notify('Your BRO ate the Core. Save world to finish feeding.');
+      },
+    };
+  })();
+
+  // The breach is temporary Home damage. Snapshots keep damaged tiles intact
+  // for saving and pricing until the player restores them in the scene.
+  if(typeof window!=='undefined')window.battleBrosBreachScene=(()=>{
+    let sceneState=null,markMaterial=null;
+    const key=({x,z})=>x+','+z;
+    const at=(a,x,z)=>a.x===x&&a.z===z;
+    function restoreCell(x,z,cell){
+      const previous=suppressSave;suppressSave=true;
+      try{return setCellForRestore(x,z,{...cell,animate:false,impactDust:false})!==false;}
+      finally{suppressSave=previous;}
+    }
+    function addMarker(x,z){
+      markMaterial??=new THREE.MeshBasicMaterial({color:0xff9a66});
+      const group=makeSceneryRubble(x,z);
+      const stripe=new THREE.Mesh(getBoxGeometry(.72,.035,.06),markMaterial);
+      stripe.position.y=.11;
+      stripe.rotation.y=Math.PI/4;group.add(stripe);
+      const cross=stripe.clone();cross.rotation.y=-Math.PI/4;group.add(cross);
+      worldGroup.add(group);
+      return group;
+    }
+    function damageTile(tile){
+      if(tile.marker)return true;
+      const {x,z,cell}=tile;
+      if(getWorldCell(x,z)!==cell)return false;
+      if(!restoreCell(x,z,{...cell,kind:null,floors:1,buildingType:null,fenceSide:null,appearance:null,
+        rotationY:0,offsetX:0,offsetZ:0,sceneryRubble:false}))return false;
+      tile.damagedCell=getWorldCell(x,z);
+      tile.marker=addMarker(x,z);
+      return true;
+    }
+    function repairTile(activity,id){
+      const tile=activity.damage.get(id);
+      if(!tile)return false;
+      if(tile.marker&&getWorldCell(tile.x,tile.z)===tile.damagedCell&&!restoreCell(tile.x,tile.z,tile.cell))return false;
+      tile.marker?.parent?.remove(tile.marker);
+      activity.damage.delete(id);
+      return true;
+    }
+    function placeActor(root,position,yaw){
+      const point=homeFPTerrain.cellToWorld(position.x,position.z);
+      const ground=homeFPTerrain.groundYAt(point.x,point.z,0);
+      if(!Number.isFinite(ground))return false;
+      prepareTransportBattleBro(root);
+      root.scale.copy(root.userData.transportRestScale||root.scale);
+      root.position.set(point.x,ground+(battleBroFamily(root)==='specter'?SPECTER_HOVER_CLEARANCE:0),point.z);
+      root.rotation.y=yaw;worldGroup.add(root);root.updateMatrixWorld(true);
+      return true;
+    }
+    function clearTile({x,z}){
+      const cell=getWorldCell(x,z);
+      return !cell.kind&&!cell.extras?.length&&!['water','lava'].includes(cell.terrain)&&
+        !trainingFacilityOccupiesCell(x,z)&&!stargateOccupiesCell(x,z);
+    }
+    function repairFence(){
+      const activity=sceneState;
+      return !!activity&&activity.state.phase===1&&repairTile(activity,key(activity.state.plan.gap));
+    }
+    function repairTarget(){
+      const activity=sceneState;
+      if(!activity||activity.state.phase!==2)return false;
+      const target=activity.state.plan.repairs[activity.state.repaired];
+      return !!target&&repairTile(activity,key(target));
+    }
+    function close(){
+      const activity=sceneState;
+      if(!activity)return;
+      if(activity.mover)finishScenerySmash(activity.mover);
+      for(const id of activity.damage.keys())repairTile(activity,id);
+      sceneState=null;
+      const root=activity.root;
+      if(!explorationActive&&!selectedBroDefendsTerritory()&&root===baseBattleBroPrototype){
+        if(activity.state.phase===0){
+          root.position.copy(activity.originalPosition);root.rotation.y=activity.originalYaw;
+        }
+        root.scale.copy(root.userData.transportRestScale||root.scale);
+        worldGroup.add(root);bindTransportBattleBro(root);
+      }
+      window.battleBrosMessages?.context('fence-breach','');
+      syncFPTools();
+    }
+    function update(state){
+      const activity=sceneState;
+      if(activity?.state.id!==state.id)return;
+      activity.state=state;
+      guide(state);
+      if(state.phase>0)syncFPTools();
+    }
+    function guide(state){
+      const instructions=[
+        'Use the teleport cube in Walk mode to move your BRO outside the fence.',
+        'Repair the marked Plasma Fence from Review Needs or place a fence at the gap.',
+        'Use Review Needs to rebuild or replant the marked tiles.',
+        '',
+      ];
+      window.battleBrosMessages?.context('fence-breach',instructions[state.phase],{title:'BRO on the loose',priority:26});
+    }
+    return {
+      open(tokenId,state,onMoved,onRepair){
+        close();
+        const root=baseBattleBroPrototype,{gap,spawn,repairs,inside}=state.plan;
+        if(!root||selectedBroDefendsTerritory()||explorationActive||
+          String(window.__battleBrosReadModel?.identity?.tokenId)!==tokenId)return false;
+        const originalPosition=root.position.clone(),originalYaw=root.rotation.y;
+        const cell=getWorldCell(gap.x,gap.z);
+        if(state.phase<2&&(cell?.kind!=='fence'||cell.extras?.length))return false;
+        const insideCells=inside.map(id=>{
+          const [x,z]=id.split(',').map(Number);return {x,z};
+        });
+        const position=state.phase===0?(clearTile(spawn)?spawn:insideCells.find(clearTile)):state.landing;
+        const attack=state.plan.attack??insideCells.find(({x,z})=>!at(gap,x,z)&&getWorldCell(x,z).kind);
+        if(!position||!placeActor(root,position,attack?Math.atan2(attack.x-position.x,attack.z-position.z):originalYaw))return false;
+        const targets=repairs.slice(state.repaired);
+        if(state.phase<2)targets.push(gap);
+        const damage=new Map(targets.map(({x,z})=>[x+','+z,{x,z,cell:getWorldCell(x,z),marker:null}]));
+        sceneState={root,state,onMoved,onRepair,position,attack,originalPosition,originalYaw,inside:new Set(inside),
+          damage,mover:null,wait:0};
+        const attackId=state.phase===0&&attack?key(attack):null;
+        for(const [id,tile] of damage){
+          if(id===attackId&&cellMeshes[id]?.object?.parent)continue;
+          if(!damageTile(tile)){
+            close();return false;
+          }
+        }
+        if(state.phase===0)ensureTransportCube().adopt(root);
+        guide(state);
+        syncFPTools();
+        return true;
+      },
+      update,close,repairFence,repairTarget,
+      resume(onlyIfPresent=false){
+        const activity=sceneState;
+        if(!activity||selectedBroDefendsTerritory()||activity.root!==baseBattleBroPrototype)return;
+        if(onlyIfPresent&&!activity.root.parent)return;
+        if(activity.mover)finishScenerySmash(activity.mover);
+        const position=activity.state.landing??activity.position;
+        if(placeActor(activity.root,position,activity.root.rotation.y)&&activity.state.phase===0)
+          ensureTransportCube().adopt(activity.root);
+        guide(activity.state);
+      },
+      pauseAttack(root){
+        const activity=sceneState;
+        if(activity?.root!==root)return;
+        if(activity.mover)finishScenerySmash(activity.mover);
+        const tile=activity.attack&&activity.damage.get(key(activity.attack));
+        if(tile)damageTile(tile);
+      },
+      repairAt({x,z}){
+        const activity=sceneState;
+        if(!activity||!at(activity.state.plan.gap,x,z)||!activity.damage.has(x+','+z))return;
+        if(activity.state.phase!==1)return false;
+        try{activity.onRepair();return true;}
+        catch(error){
+          window.battleBrosMessages?.notify(error.message,{source:'fence-breach',category:'warning'});
+          return false;
+        }
+      },
+      cubeAvailable:()=>sceneState?.state.phase===0&&!selectedBroDefendsTerritory(),
+      inside:cell=>sceneState?.state.phase===0&&sceneState.inside.has(key(cell)),
+      deployed(root,cell){
+        const activity=sceneState;
+        if(activity?.root!==root||activity.state.phase!==0||activity.inside.has(key(cell)))return;
+        pauseTransportBattleBro(root);
+        activity.onMoved({x:cell.x,z:cell.z});
+      },
+      protects:(x,z)=>sceneState?.damage.has(x+','+z),
+      savedCell(x,z){
+        const tile=sceneState?.damage.get(x+','+z);
+        if(tile?.damagedCell&&tile.damagedCell===getWorldCell(x,z))return tile.cell;
+      },
+      tick(t,dt){
+        const activity=sceneState;
+        if(!activity||explorationActive||selectedBroDefendsTerritory()||activity.root.parent!==worldGroup)return;
+        const {state,root}=activity;
+        if(state.phase!==0)return;
+        const cube=ensureTransportCube();
+        if(cube.root!==root||cube.phase!=='deployed')return;
+        if(activity.mover?.smash){
+          const {smash}=activity.mover;
+          tickScenerySmash(activity.mover,t,dt);
+          const tile=smash.impacted&&activity.damage.get(smash.key);
+          if(tile)damageTile(tile);
+          return;
+        }
+        const attack=activity.attack;
+        if(!attack||(activity.wait-=dt)>0)return;
+        const object=cellMeshes[key(attack)]?.object,cell=getWorldCell(attack.x,attack.z);
+        if(!object?.parent||!cell.kind)return;
+        const origin=homeFPTerrain.worldToCell(root.position.x,root.position.z);
+        activity.mover={root,parts:root.userData.rig,cellX:origin.x,cellZ:origin.z};
+        tryScenerySmash(activity.mover,true,{...attack,key:key(attack),cell,object,visualOnly:true});
+        activity.wait=2.5;
+      },
+    };
+  })();
 
   function fpGroundYAt(worldX, worldZ) {
     return activeFPTerrain().groundYAt(worldX,worldZ,fpEyeHeight(),fp.pos.y-fpEyeHeight()+(fp.grounded?FP_MAX_HEIGHT_DIFFERENCE:0));
@@ -33378,6 +33905,8 @@ function neighborStarVector(edge, index) {
   }
   function exitFP(opts = {}) {
     if (!fp.active) return;
+    globalThis.window?.battleBrosCoreFeedingScene?.cancel();
+    globalThis.window?.battleBrosAirCommand?.leaveWalk();
     if(typeof trainingAppearance!=='undefined' && trainingAppearance.active)leaveTrainingAppearance(false);
     equipExcavationTool('hands');
     fpToolMenu.hidden=true;fpToolsToggle.setAttribute('aria-expanded','false');
@@ -33390,6 +33919,7 @@ function neighborStarVector(edge, index) {
     if(typeof fpResumeCapture!=='undefined'){fpResumeCapture=false;fpResumeCaptureInFlight=false;}
     activeFPTerrain().deactivate();
     if(typeof restoreHomeTransportBattleBro==='function')restoreHomeTransportBattleBro();
+    if(!explorationActive)globalThis.window?.battleBrosBreachScene?.resume(true);
     globalThis.window?.refreshUnhatchedHome?.();
     fpKeys.clear();
     persCam.fov = PERS_FOV_DEFAULT;
@@ -33409,7 +33939,8 @@ function neighborStarVector(edge, index) {
       return;
     }
     if (typeof trainingAppearance!=='undefined' && trainingAppearance.active) return;
-    if (!document.pointerLockElement && fp.active && (!fpToolMenu.hidden || (typeof broEncounterMenu!=='undefined'&&!broEncounterMenu.hidden))) return;
+    if (!document.pointerLockElement && fp.active && (!fpToolMenu.hidden || (typeof broEncounterMenu!=='undefined'&&!broEncounterMenu.hidden)||
+      globalThis.window?.battleBrosAirCommand?.menuOpen())) return;
     if(!document.pointerLockElement&&fp.active&&typeof fpResumeCapture!=='undefined'&&fpResumeCapture)return;
     if (!document.pointerLockElement && fp.active) {
       escapeFP();
@@ -33440,6 +33971,7 @@ function neighborStarVector(edge, index) {
   });
   window.addEventListener('keydown', e => {
     if (!fp.active) return;
+    if(globalThis.window?.battleBrosAirCommand?.menuOpen())return;
     if(typeof broEncounterMenu!=='undefined'&&!broEncounterMenu.hidden)return;
     if (e.key === 'Escape') { if(e.repeat)return; escapeFP(); return; }
     if(e.code==='KeyH' && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -33469,6 +34001,7 @@ function neighborStarVector(edge, index) {
 
   function tickFP(dt) {
     if (!fp.active) return;
+    if(globalThis.window?.battleBrosAirCommand?.menuOpen())return;
     activeFPTerrain().tick?.(dt,fp,fpEyeHeight(),transportCube.root);
     fp.landingTime = Math.max(0, fp.landingTime - dt);
     const sinY = Math.sin(fp.yaw), cosY = Math.cos(fp.yaw);
@@ -33545,6 +34078,7 @@ function neighborStarVector(edge, index) {
     const lookY = persCam.position.y + Math.sin(fp.pitch);
     const lookZ = fp.pos.z - Math.cos(fp.yaw) * Math.cos(fp.pitch);
     persCam.lookAt(lookX, lookY, lookZ);
+    globalThis.window?.battleBrosAirCommand?.checkContact();
   }
 
   // ---------- first-person flight ----------
@@ -33635,7 +34169,7 @@ function neighborStarVector(edge, index) {
         source: 'neighbor-flyby-approach',
       };
     }
-    const commands = sortedAirCommandCells();
+    const commands = opts.commandCell ? [opts.commandCell] : sortedAirCommandCells();
     if (commands.length) {
       const command = commands[0];
       const position = tilePos(command.x, command.z);
@@ -33707,14 +34241,16 @@ function neighborStarVector(edge, index) {
     document.body.classList.add('flight-active');
     document.body.classList.toggle('mock-neighbor-flyby-active', flight.mockNeighborFlyby);
     globalThis.battleBrosMessages?.setMode('flight');
-    globalThis.battleBrosMessages?.context('flight',flight.mockNeighborFlyby || opts.inspection
+    const controls=flight.mockNeighborFlyby || opts.inspection
       ? 'Click: fire · Mouse: pitch / turn · A/D: roll · W/S: throttle · Q/E: yaw · Shift: boost · Space: level · Esc: exit'
-      : 'Mouse: pitch / turn · A/D: roll · W/S: throttle · Q/E: yaw · Shift: boost · Space: level · Esc: exit',
-      {title:flight.mockNeighborFlyby?'Mock Neighbor Flyby':'Flight Mode',priority:30});
+      : 'Mouse: pitch / turn · A/D: roll · W/S: throttle · Q/E: yaw · Shift: boost · Space: level · Esc: exit';
+    globalThis.battleBrosMessages?.context('flight',(opts.airCommand?'Click the scene to take control · ':'')+controls,
+      {title:opts.title||(flight.mockNeighborFlyby?'Mock Neighbor Flyby':'Flight Mode'),priority:30});
     if (flight.mockNeighborFlyby) resetNeighborFlybyDefenseState(true);
     if (renderer.domElement.requestPointerLock && document.pointerLockElement !== renderer.domElement) {
-      try { renderer.domElement.requestPointerLock(); } catch (_) {}
+      try { renderer.domElement.requestPointerLock()?.catch?.(()=>{}); } catch (_) {}
     }
+    globalThis.window?.battleBrosAirCommand?.takeoff(persCam.position);
   }
 
   function exitFlightMode(opts = {}) {
@@ -33736,7 +34272,12 @@ function neighborStarVector(edge, index) {
     if (opts.releasePointerLock !== false && document.pointerLockElement === renderer.domElement && document.exitPointerLock) {
       try { document.exitPointerLock(); } catch (_) {}
     }
+    if(globalThis.window?.battleBrosAirCommand?.returnHome(restore))return;
     if (opts.restoreCamera === false || !restore) return;
+    restoreFlightCamera(restore);
+  }
+
+  function restoreFlightCamera(restore) {
     viewSize = restore.viewSize;
     azimuth = restore.azimuth;
     polar = restore.polar;
@@ -33797,10 +34338,168 @@ function neighborStarVector(edge, index) {
     markCameraMoving();
     if (typeof updateSpaceBackground === 'function') updateSpaceBackground();
     applyDistanceMistSettings();
+    globalThis.window?.battleBrosAirCommand?.flyOver(persCam.position);
   }
 
+  if(typeof window!=='undefined')window.battleBrosAirCommand=(()=>{
+    const menu=document.getElementById('air-command-menu');
+    if(!menu)return null;
+    const status=document.getElementById('air-command-status'),closeButton=document.getElementById('air-command-close');
+    const search=document.getElementById('air-command-search'),query=document.getElementById('air-command-query');
+    const results=document.getElementById('air-command-results'),buttons=[...menu.querySelectorAll('[data-air-route]')];
+    let contact=null,session=null,launching=false;
+    const data=()=>window.battleBrosAirCommandData;
+    const tokenId=()=>signedWorldTarget?.id??String(window.__battleBrosReadModel?.identity?.tokenId??'');
+
+    function say(message){status.textContent=message;status.hidden=!message;}
+    function notify(message){window.battleBrosMessages?.notify(message,{source:'air-command',scope:'global'});}
+    function close(resume=false){
+      menu.hidden=true;search.hidden=true;
+      if(resume&&fp.active){
+        try{renderer.domElement.requestPointerLock?.()?.catch?.(()=>{});}catch{}
+      }
+    }
+    function setLaunching(value){
+      launching=value;
+      for(const node of [...buttons,closeButton,query,...results.children])node.disabled=value;
+    }
+    function checkContact(){
+      if(session||!menu.hidden||explorationActive||trainingAppearance.active||neighborInspectionState.active||
+        isHomeBroUnhatched()||!fpToolMenu.hidden)return;
+      if(!fp.grounded||!airCommandPositions.size){contact=null;return;}
+      const cell=homeFPTerrain.worldToCell(fp.pos.x,fp.pos.z);
+      const feet=fp.pos.y-fpEyeHeight();
+      let nearest=null,distance=Infinity;
+      for(let x=cell.x-2;x<=cell.x+2;x++)for(let z=cell.z-2;z<=cell.z+2;z++){
+        const key=x+','+z;
+        if(!airCommandPositions.has(key))continue;
+        const point=tilePos(x,z),building=getWorldCell(x,z);
+        const dx=fp.pos.x-point.x-(building.offsetX||0),dz=fp.pos.z-point.z-(building.offsetZ||0);
+        const base=BUILDABLE_LAND_Y_OFFSET+TOP_H+terrainRiseAt(x,z);
+        const squared=dx*dx+dz*dz;
+        if(Math.abs(feet-base)<=.45&&Math.max(Math.abs(dx),Math.abs(dz))<=1.6&&squared<distance){
+          nearest={x,z,key};distance=squared;
+        }
+      }
+      if(nearest?.key===contact?.key)return;
+      contact=nearest;
+      if(!contact)return;
+      fpKeys.clear();query.value='';results.replaceChildren();
+      say(data()?.hint(tokenId())??'');
+      menu.hidden=false;
+      if(document.pointerLockElement===renderer.domElement)document.exitPointerLock?.();
+      buttons[0].focus();
+    }
+
+    function showWorld(world){
+      return new Promise((resolve,reject)=>{
+        if(!applyState(deepClonePublicState(world),{keepCamera:true,airCommand:true,onDone:resolve}))
+          reject(Error('Could not open the flight destination.'));
+      });
+    }
+    async function finish(restore){
+      const current=session;
+      if(!current||current.returning)return;
+      current.returning=true;
+      if(restore)current.camera=restore;
+      try{
+        if(current.home)await showWorld(current.home);
+      }catch(error){
+        current.returning=false;
+        current.retryReturn=true;
+        notify('Could not restore Home. Press Esc to retry.');
+        return;
+      }
+      session=null;
+      if(current.camera)restoreFlightCamera(current.camera);
+      else setCameraMode('ortho');
+      if(current.outcome==='shot-down')notify('Shot down in the exercise. Returned to Home.');
+      data()?.ended(current.needId,current.outcome);
+    }
+
+    async function launch(route,neighbor){
+      if(!contact||launching||session)return;
+      const departure=contact,owner=tokenId();
+      setLaunching(true);
+      say(neighbor?'Loading '+neighbor.name+'’s Home…':'Preparing flight…');
+      let needId=null;
+      try{
+        const destination=neighbor?await data().loadNeighbor(owner,neighbor.id):null;
+        if(menu.hidden||!fp.active||owner!==tokenId()||!isAirCommandCell(getWorldCell(departure.x,departure.z)))return;
+        needId=await data()?.begin(owner);
+        if(menu.hidden||!fp.active||owner!==tokenId())return;
+        const combat=route!=='home';
+        session={home:destination?getSerializableWorldState():null,needId,combat,outcome:null,start:null,returning:false};
+        clearTimeout(saveTimer);
+        data()?.departed();
+        if(destination){exitFP();await showWorld(destination);}
+        close();
+        const title=neighbor?'Flyby · '+neighbor.name+' #'+neighbor.id:combat?'Home combat exercise':'Home flyby';
+        setCameraMode('flight',{airCommand:true,mockNeighborFlyby:combat,commandCell:departure,title});
+        if(!flight.active)throw Error('Could not start the flight.');
+      }catch(error){
+        if(session)await finish(flight.restore);
+        if(!menu.hidden)say(error.message);
+        else notify(error.message);
+      }finally{setLaunching(false);}
+    }
+
+    function searchNeighbors(){
+      const value=query.value.trim().toLowerCase(),id=value.replace(/^#/,'');
+      const matches=(data()?.neighbors(tokenId())??[]).filter(n=>n.id===id||n.name.toLowerCase().includes(value));
+      const options=value?matches.slice(0,20).map(neighbor=>{
+        const button=document.createElement('button');
+        button.className='btn';button.type='button';button.textContent=neighbor.name+' #'+neighbor.id;
+        button.onclick=()=>launch('neighbor',neighbor);
+        return button;
+      }):[];
+      results.replaceChildren(...options);
+      say(value&&!options.length?'No matching BRO has a published Home.':'');
+    }
+
+    for(const button of buttons)button.onclick=()=>{
+      const route=button.dataset.airRoute;
+      if(route==='search'){search.hidden=false;searchNeighbors();query.focus();return;}
+      if(route==='random'){
+        const neighbors=data()?.neighbors(tokenId())??[];
+        if(!neighbors.length){say('No published neighbor Homes are available. Choose a Home flyby.');return;}
+        void launch(route,neighbors[Math.floor(Math.random()*neighbors.length)]);return;
+      }
+      void launch(route);
+    };
+    closeButton.onclick=()=>close(true);
+    query.addEventListener('input',searchNeighbors);
+    menu.addEventListener('keydown',event=>{
+      event.stopPropagation();
+      if(event.key==='Escape'&&!launching){event.preventDefault();close(true);}
+    });
+
+    return {
+      menuOpen:()=>!menu.hidden,
+      active:()=>!!session,
+      leaveWalk(){contact=null;close();},
+      checkContact,
+      takeoff(position){if(session)session.start={x:position.x,z:position.z};},
+      flyOver(position){
+        if(!session?.start||session.outcome)return;
+        if(Math.abs(position.x)>=GRID/2||Math.abs(position.z)>=GRID/2||
+          Math.hypot(position.x-session.start.x,position.z-session.start.z)<Math.min(6,GRID/4))return;
+        session.outcome='flyover';
+        if(session.needId)notify('Flyby complete. Press Esc to return Home and review your Need.');
+      },
+      shotDown(){if(session?.combat)session.outcome='shot-down';},
+      returnHome(restore){if(!session)return false;void finish(restore);return true;},
+      retryReturn(){if(!session?.retryReturn)return false;void finish();return true;},
+    };
+  })();
+
   window.addEventListener('keydown', e => {
-    if (!flight.active) return;
+    if(!flight.active){
+      if(e.key==='Escape'&&globalThis.window?.battleBrosAirCommand?.retryReturn()){
+        e.preventDefault();e.stopImmediatePropagation();
+      }
+      return;
+    }
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -37620,6 +38319,7 @@ function neighborStarVector(edge, index) {
     if (!canTurretsEngageInspectionCamera()) return;
     antiAirState.neighborFlybyHitActive = true;
     antiAirState.neighborFlybyHitTimer = NEIGHBOR_FLYBY_HIT_DURATION;
+    globalThis.window?.battleBrosAirCommand?.shotDown();
     document.body.classList.add('neighbor-flyby-hit');
     clearActiveAntiAirProjectiles();
   }
@@ -37632,6 +38332,7 @@ function neighborStarVector(edge, index) {
     antiAirState.neighborFlybyHitActive = false;
     antiAirState.neighborFlybyHitTimer = 0;
     if (neighborInspectionState.active) exitNeighborInspection();
+    else if(globalThis.window?.battleBrosAirCommand?.active())exitFlightMode();
   }
 
   function clearActiveAntiAirProjectiles() {
@@ -37907,10 +38608,11 @@ function neighborStarVector(edge, index) {
 
   // -------- animation loop --------
   // Isolated environment preview. Training state/camera are never repurposed.
-  const battleArenaView = { active:false, view:null, size:new THREE.Vector2(), time:0, drag:null };
+  const battleArenaView = { active:false, view:null, size:new THREE.Vector2(), time:0, drag:null, need:null };
   function enterBattleArena() {
     if (typeof isHomeBroUnhatched==='function' && isHomeBroUnhatched()) return false;
-    if (renderer.xr.isPresenting || !window.createBattleArena) return;
+    if(battleArenaView.active)return true;
+    if (renderer.xr.isPresenting || !window.createBattleArena) return false;
     if (!battleArenaView.view) {
       const actions=window.createBattleBroBattleActions(THREE,{restoreBody:restoreTelekineticBody,setExpression:setBattleBroExpression});
       battleArenaView.view=window.createBattleArena(THREE,
@@ -37923,17 +38625,30 @@ function neighborStarVector(edge, index) {
     }
     battleArenaView.view.startCombat();
     battleArenaView.active=true;
+    battleArenaView.need={finish:window.battleBrosArenaNeed?.begin(),attacked:false};
     document.body.classList.add('arena-active');
     document.getElementById('arena-hud').hidden=false;
     document.getElementById('arena-exit').focus();
+    return true;
   }
   function exitBattleArena() {
+    if(!battleArenaView.active)return;
+    const need=battleArenaView.need;
+    battleArenaView.need=null;
     battleArenaView.view?.stopCombat();
     battleArenaView.active=false;battleArenaView.drag=null;
     document.body.classList.remove('arena-active');
     document.getElementById('arena-hud').hidden=true;
     document.getElementById('battlebro-arena-action').focus();
+    return need?.finish?.(need.attacked);
   }
+  function throwArenaAttack(index,berserker=false){
+    if(!battleArenaView.active)return;
+    const result=battleArenaView.view.attack(index,berserker);
+    if(result.ok&&battleArenaView.need)battleArenaView.need.attacked=true;
+    return result;
+  }
+  window.battleBrosOpenArena=enterBattleArena;
   document.getElementById('battlebro-arena-action').addEventListener('click',enterBattleArena);
   document.getElementById('arena-exit').addEventListener('click',exitBattleArena);
   document.getElementById('arena-reset-view').addEventListener('click',()=>battleArenaView.view?.reset());
@@ -37952,8 +38667,8 @@ function neighborStarVector(edge, index) {
     };
     material.onchange=change;form.onchange=change;character.onchange=()=>{syncForms();change();};
     syncForms();
-    document.getElementById('arena-attack-'+index).onclick=()=>battleArenaView.view?.attack(index);
-    document.getElementById('arena-berserker-'+index).onclick=()=>battleArenaView.view?.attack(index,true);
+    document.getElementById('arena-attack-'+index).onclick=()=>throwArenaAttack(index);
+    document.getElementById('arena-berserker-'+index).onclick=()=>throwArenaAttack(index,true);
     document.getElementById('arena-shield-'+index).onclick=()=>{};
     document.getElementById('arena-hit-'+index).onclick=()=>battleArenaView.view?.hit(index);
   }
@@ -38095,6 +38810,8 @@ function neighborStarVector(edge, index) {
     const inTrainingAppearance=tickTrainingAppearance(dt,t);
     if(practiceBattle.active){practiceBattle.restore();activeFPTerrain().tick?.(dt,fp,fpEyeHeight(),transportCube.root);}
     else if (fp.active && !inTrainingAppearance) {if(broEncounterMenu.hidden&&!tickFPJourney(dt))tickFP(dt);}
+    window.battleBrosBreachScene?.tick(t,dt);
+    window.battleBrosCoreFeedingScene?.tick(t);
     tickTransportCube(t,dt);
     if(unhatchedHome)unhatchedHome.tick(t);
     if(typeof endlessTerritories!=='undefined')endlessTerritories?.tick(t,dt);
@@ -41123,7 +41840,7 @@ function neighborStarVector(edge, index) {
         // Outside the home grid we only save cells the user has actually
         // edited — skips the pre-allocated buffer.
         if (!insideHome && !c.userEdited) continue;
-        const entry = serializeCell(x, z, c);
+        const entry = serializeCell(x, z, globalThis.window?.battleBrosBreachScene?.savedCell(x,z)??c);
         if (entry) cells.push(entry);
       }
     }
@@ -41514,6 +42231,7 @@ function neighborStarVector(edge, index) {
   window.restoreLastSavedAwsStateFromClearMenu = restoreLastSavedAwsStateFromClearMenu;
 
   function saveState() {
+    if(globalThis.window?.battleBrosAirCommand?.active())return;
     if (typeof window.__requestMinimapRepaint === 'function') window.__requestMinimapRepaint();
     if (typeof schedulePlayerStatsUpdate === 'function') schedulePlayerStatsUpdate();
     updateSelectedBuildingStatus();
@@ -41537,6 +42255,7 @@ function neighborStarVector(edge, index) {
   // was overloaded, v3 cells with separate terrainFloors, and v4 fence sides. Walks the FULL
   // grid so every cell gets a tile mesh, then layers in the saved overrides.
   function applyState(data, opts = {}) {
+    if(!opts.airCommand&&globalThis.window?.battleBrosAirCommand?.active())return false;
     if (neighborInspectionState.active && !neighborInspectionState.applying) return false;
     if (!data || !Array.isArray(data.cells)) return false;
     normalizeWorldCells(data);
@@ -44118,10 +44837,10 @@ function neighborStarVector(edge, index) {
     capture:()=>getSerializableWorldState(),
     captureHome:()=>getSerializableWorldState(),
     matches:target=>!!signedWorldTarget && signedWorldTarget.kind===target.kind && signedWorldTarget.id===target.id
-      && target.kind==='home' && !explorationActive && !trainingAppearance.active && !neighborInspectionState.active,
+      && target.kind==='home' && !explorationActive && !trainingAppearance.active && !neighborInspectionState.active && !window.battleBrosAirCommand?.active(),
     async open(target,data){
       if(target?.kind!=='home')throw new Error('Only Home worlds can be opened. Territories are in the endless world.');
-      if(explorationActive||trainingAppearance.active||neighborInspectionState.active)throw new Error('Return to Home before opening a saved world.');
+      if(explorationActive||trainingAppearance.active||neighborInspectionState.active||window.battleBrosAirCommand?.active())throw new Error('Return to Home before opening a saved world.');
       signedWorldTarget=null;
       window.syncDefenseWeightVisibility?.();
       const source=data || {v:4,gridSize:HOME_GRID_DEFAULT,environment:'EARTH',seed:'battlebros',cells:[]};

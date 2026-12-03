@@ -133,7 +133,7 @@ violet incubation cube with a pulsing red seam at the grid center. Its footprint
 protected while the rest of Home remains editable. The cube is a scene object,
 not a serialized terrain/building edit; world reloads reposition the same model.
 
-**Needs → Review Care** in Stats opens Get Home Ready and walks an unhatched BRO’s owner through gathering Core on
+**Needs → Review Needs** in Stats opens Get Home Ready and walks an unhatched BRO’s owner through gathering Core on
 a sky island, shaping Home terrain, planting an ornamental plant, closing a
 Plasma Fence, building a Tower or Habitat, and planting food. The enclosure must
 cover 36–500 squares, leave the incubation area outside, and contain both the housing
@@ -178,7 +178,8 @@ contract transactions before the indexer publishes its initial snapshot:
 
 | BRO | Owner | Starting state |
 | --- | --- | --- |
-| 1, 2 | Your wallet | Hatched, open care Needs, previous care completions |
+| 1 | Your wallet | Level 1, open appearance Need |
+| 2 | Your wallet | Level 3, at Home with an open Air Command Need |
 | 3 | Your wallet | Level 2, 16 battle wins, defending territory 2 |
 | 4 | Your wallet | Level 2, 16 battle wins, cared for, trained and ready to claim |
 | 5, 6 | Your wallet | Minted, unhatched, yield available for hatching |
@@ -187,14 +188,14 @@ contract transactions before the indexer publishes its initial snapshot:
 
 Territories **3 and 4 are open** and can be claimed by BRO #4. The player starts
 with 100 test ETH. The fixture advances training time, adds mock staking yield,
-fulfills mock VRF requests, and earns XP through 32 resolved battles. It does not
-write contract storage or change progression/needs rules. Defenders remain exempt
-from daily Needs under the existing rules. All pending battles are resolved at startup.
+and fulfills mock VRF requests. XP comes from a simulated territory tenure and
+32 resolved battles under the normal progression rules. Defenders remain exempt
+from daily Needs. All pending battles are resolved at startup.
 
 Open **http://127.0.0.1:3012/index.html?battleBroId=1**, connect the remembered
 wallet, and switch to local chain 31337. Expand **Needs & worlds** at the top
-right to see both open Needs. Click **Review care**, then **Confirm care**, and
-approve the transaction. Use the BRO selector for the defender or unhatched BROs.
+right to see the selected BRO’s Need. Use **Review Needs** for the current task.
+Select BRO #2 to test Air Command and its level 3 Home requirements. Use the BRO selector for the defender or unhatched BROs.
 The territory dashboard supports claiming the open land with BRO #4. The harness
 at `/local-transactions.html` lists the scenario roster with direct Home links.
 
@@ -334,7 +335,7 @@ npm run local:yield -- --url http://127.0.0.1:3019
 
 Keep `npm run local:dev` running. This calls the same local-only control as the button and submits a real positive rebase to that run's mock stETH. It increases the value of all existing deposits by 1%; it does not lower the hatch threshold or automatically hatch a BRO. A fresh 1 ETH BRO gains approximately 0.01 stETH yield, above the 0.0019 requirement. A later mint needs a later yield update. Resume mining first if it is paused.
 
-Wait for the indexer/publisher, then use **Prepare Home for BRO** in the Territory dashboard. Open **Needs → Review Care**, complete Get Home Ready, and select **Hatch** from the owning wallet. Advancing time alone does not generate mock yield.
+Wait for the indexer/publisher, then use **Prepare Home for BRO** in the Territory dashboard. Open **Needs → Review Needs**, complete Get Home Ready, and select **Hatch** from the owning wallet. Advancing time alone does not generate mock yield.
 
 ### Selected BRO and cosmetics
 

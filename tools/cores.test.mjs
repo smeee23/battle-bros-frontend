@@ -10,6 +10,7 @@ import {createWorldClient,toolCorePriceLabel} from '../wallet/worlds.mjs';
 import {worldApiHandler} from '../../battle-bros-backend/scripts/world-api.mjs';
 import {createWorldService} from '../../battle-bros-backend/scripts/world-service.mjs';
 import {cellCoreCost,formatCore,parseCore,visualCoreCost} from '../../battle-bros-backend/packages/shared/src/core-costs.mjs';
+import {defaultAppearance} from '../../battle-bros-backend/packages/shared/src/world-save.mjs';
 
 const origin='https://game.example',chainId='31337',deploymentId='0x'+'a'.repeat(40);
 const scope={chainId,deploymentId};
@@ -18,12 +19,14 @@ const creditId='00000000-0000-4000-8000-000000000001';
 const otherCredit='00000000-0000-4000-8000-000000000002';
 const owner=privateKeyToAccount('0x'+'11'.repeat(32));
 
-function setup({signer}={}){
-  const credited=new Map(),spent=new Map();
-  const balance=id=>String(BigInt((credited.get(id)?.size??0)-(spent.get(id)?.size??0))*100n);
+function setup({signer,savedHome}={}){
+  const credited=new Map(),worldDebits=new Map(),savedWorlds=new Map(),challenges=new Map();
+  const balance=id=>String(BigInt(credited.get(id)?.size??0)*100n-(worldDebits.get(id)??0n));
+  if(savedHome)savedWorlds.set('home:'+tokenId,{revision:'1',document:savedHome});
   let signatures=0;
   const wallet={
     settings:{chainId:Number(chainId),deployment:{deploymentId}},
+    getState:()=>({address:signer?.address}),
     session(){
       assert(signer,'Core credits must work without a wallet signature');
       return {address:signer.address,async assertCurrent(){},provider:{
@@ -31,8 +34,7 @@ function setup({signer}={}){
           assert.equal(method,'eth_signTypedData_v4');
           assert.equal(params[0],signer.address);
           const data=JSON.parse(params[1]);
-          assert.equal(data.primaryType,'CoreSpend');
-          assert.equal(data.message.amount,'1');
+          assert.equal(data.primaryType,'WorldSave');
           signatures++;
           return signer.signTypedData(data);
         },
@@ -42,25 +44,31 @@ function setup({signer}={}){
   const service=createWorldService({...scope,origin,
     verify(address,data,signature){assert(signer);return verifyTypedData({address,...data,signature});},
     repository:{transaction:async(_,run)=>run({
-      publication:async()=>({battleBros:[
-        {tokenId,active:true,hatchedAt:'10',owner:owner.address},
+      publication:async()=>({snapshot:{blockNumber:'1'},battleBros:[
+        {tokenId,active:true,hatchedAt:'10',owner:owner.address,need:{active:true}},
         {tokenId:'2',active:true,hatchedAt:'20',owner:owner.address},
         {tokenId:'3',active:true,hatchedAt:'0',owner:owner.address},
         {tokenId:'4',active:false,hatchedAt:'0',owner:owner.address},
       ]}),
       coreBalance:async id=>balance(id),
+      world:async key=>savedWorlds.get(key)??null,
+      savedFenceRepair:async()=>null,
+      savedCoreFeeding:async()=>null,
+      prune:async()=>{},
+      insertChallenge:async(editor,challenge)=>challenges.set(challenge.nonce,{editor,challenge}),
+      challenge:async nonce=>challenges.get(nonce),
+      consume:async nonce=>challenges.delete(nonce),
+      putWorld:async(key,world)=>savedWorlds.set(key,world),
+      requestPublication:async()=>{},
+      debitCores:async(id,cost)=>{
+        if(BigInt(balance(id))<cost)throw Object.assign(Error('Insufficient Core balance'),{status:409});
+        worldDebits.set(id,(worldDebits.get(id)??0n)+cost);
+      },
+      refundCores:async(id,refund)=>worldDebits.set(id,(worldDebits.get(id)??0n)-refund),
       creditCores:async(id,credits)=>{
         const ids=credited.get(id)??new Set();
         for(const credit of credits)ids.add(credit);
         credited.set(id,ids);
-        return balance(id);
-      },
-      spendCore:async(id,address,nonce)=>{
-        const nonces=spent.get(id)??new Set(),key=address+nonce;
-        if(nonces.has(key))return balance(id);
-        if(balance(id)==='0')throw Object.assign(Error('This BRO needs at least 1 Core to spend.'),{status:409});
-        nonces.add(key);
-        spent.set(id,nonces);
         return balance(id);
       },
     })},
@@ -78,6 +86,7 @@ function setup({signer}={}){
   const storage={
     get length(){return values.size;},
     key:index=>[...values.keys()][index]??null,
+    getItem:key=>values.get(key)??null,
     setItem:(key,value)=>values.set(key,value),
     removeItem:key=>values.delete(key),
   };
@@ -113,11 +122,13 @@ test('an unhatched BRO’s queued Core survives reload without double credit',as
     assert.equal(response.status,200);
     throw Error('Connection lost after the server saved the credits');
   }));
-  first.select('3',{hatched:false});
+  first.select('3');
   t.mock.timers.tick(0);
   await settle();
   assert.equal(views.at(-1).balance,'0');
-  assert(first.collect());
+  const pickup=first.collect();
+  assert.equal(pickup.tokenId,'3');
+  assert.equal(pickup.balance,'1','The pickup reports the updated balance before sync');
   assert.equal(views.at(-1).balance,'1');
   assert.equal(storage.length,1);
   first.flush();
@@ -125,15 +136,12 @@ test('an unhatched BRO’s queued Core survives reload without double credit',as
   assert.equal(storage.length,1);
 
   const reopened=create(worlds());
-  reopened.select('3',{hatched:false});
+  reopened.select('3');
   t.mock.timers.tick(0);
   await settle();
   assert.equal(views.at(-1).balance,'1');
-  assert.equal(views.at(-1).canSpend,false);
   assert.equal(storage.length,0);
   assert.equal(await worlds().loadCores('3'),100n);
-  reopened.select('3',{hatched:true});
-  assert.equal(views.at(-1).canSpend,true,'A confirmed hatch unlocks spending for the same loaded balance');
 
   reopened.select('2');
   t.mock.timers.tick(0);
@@ -144,73 +152,41 @@ test('an unhatched BRO’s queued Core survives reload without double credit',as
   assert.equal(reopened.collect(),false);
 });
 
-test('spending uses a BRO-specific owner signature and requires a funded balance',async()=>{
-  const {worlds,fetcher}=setup({signer:owner});
-  const client=worlds();
-  await client.creditCores(tokenId,[creditId]);
-  await client.creditCores('2',[creditId]);
-  await client.creditCores('3',[creditId]);
-  const unhatched=await client.prepareCoreSpend('3');
-  await assert.rejects(unhatched(),/active, hatched BRO/);
-  assert.equal(await client.loadCores('3'),100n);
-  const tampered=await worlds((url,options)=>fetcher(url,{...options,body:JSON.stringify({...JSON.parse(options.body),tokenId:'2'})})).prepareCoreSpend(tokenId);
-  await assert.rejects(tampered(),/Invalid Core spend signature/);
-  assert.equal(await client.loadCores('2'),100n);
-  const submit=await client.prepareCoreSpend(tokenId);
-  assert.equal(await submit(),0n);
-  assert.equal(await submit(),0n,'Retrying the signed request preserves the balance');
-  const unfunded=await client.prepareCoreSpend(tokenId);
-  await assert.rejects(unfunded(),/needs at least 1 Core/);
-  assert.equal(await client.loadCores(tokenId),0n);
-
+test('drafts recover their prices, and only signed visual saves debit Core',async()=>{
+  const {worlds,fetcher,signatureCount}=setup({signer:owner});
+  const first=worlds();
+  const home={kind:'home',id:tokenId},appearance={kind:'appearance',id:tokenId};
+  const built={v:4,gridSize:50,environment:'EARTH',seed:'draft',cells:[[1,1,'grass','house',1,'tower']]};
+  const edited={...defaultAppearance(),skin:'ice'};
+  await first.creditCores(tokenId,[creditId]);
+  assert.equal((await fetcher(new URL('/cores/spend',origin),{method:'POST'})).status,404);
   const visitor=setup({signer:privateKeyToAccount('0x'+'22'.repeat(32))}).worlds();
   await visitor.creditCores(tokenId,[creditId]);
-  const unauthorized=await visitor.prepareCoreSpend(tokenId);
-  await assert.rejects(unauthorized(),/Only the current owner/);
-  assert.equal(await visitor.loadCores(tokenId),100n);
+  await assert.rejects(visitor.save(home,built,'0'),/Only the current owner/);
+  first.draft(home,built,'0');
+  first.draft(appearance,edited,'0');
+  assert.equal(signatureCount(),0);
+  assert.equal(await first.loadCores(tokenId),100n,'Drafts never debit the ledger');
+
+  const reopened=worlds();
+  await reopened.load(home);await reopened.load(appearance);
+  assert.equal(reopened.quote(home,reopened.local(home).world),20n);
+  assert.equal(reopened.quote(appearance,reopened.local(appearance).world),50n);
+  await reopened.save(appearance,edited,'0');
+  assert.equal(await reopened.loadCores(tokenId),50n);
+  await reopened.save(home,built,'0');
+  assert.equal(await reopened.loadCores(tokenId),30n);
+  assert.equal(signatureCount(),2);
+
+  const recovering=worlds();
+  await recovering.load(home);await recovering.load(appearance);
+  assert.equal(recovering.local(home).revision,'1','An identical accepted Home draft adopts its saved revision');
+  assert.equal(recovering.local(appearance).revision,'1');
+  assert.equal(recovering.quote(home,built),0n);
+  assert.equal(recovering.quote(appearance,edited),0n);
 });
 
-test('Core inventory retries the same authorized spend and reloads the server balance',async t=>{
-  t.mock.timers.enable({apis:['setTimeout']});
-  const settle=()=>new Promise(resolve=>setImmediate(resolve));
-  const {storage,worlds,fetcher,signatureCount}=setup({signer:owner});
-  await worlds().creditCores(tokenId,[creditId,otherCredit]);
-  let lost=false;
-  const flaky=worlds(async(url,options)=>{
-    const response=await fetcher(url,options);
-    if(url.pathname==='/cores/spend'&&!lost){
-      lost=true;
-      assert.equal(response.status,200);
-      throw Error('Lost response after saving the spend');
-    }
-    return response;
-  });
-  let view;
-  const create=client=>createCoreInventory({worlds:client,storage,scope:chainId+':'+deploymentId,update:value=>{view=value;}});
-  const inventory=create(flaky);
-  inventory.select(tokenId);
-  t.mock.timers.tick(0);await settle();
-  assert.equal(view.balance,'2');
-  assert.equal(view.canSpend,true);
-  const spending=inventory.spend();
-  assert.equal(view.canSpend,false);
-  await spending;
-  assert.equal(view.retrySpend,true);
-  await inventory.spend();
-  assert.equal(signatureCount(),1);
-  assert.equal(view.balance,'1');
-  assert.equal(view.retrySpend,false);
-
-  const reopened=create(worlds());
-  reopened.select(tokenId);
-  t.mock.timers.tick(0);await settle();
-  assert.equal(view.balance,'1');
-  await reopened.spend();
-  assert.equal(view.balance,'0');
-  assert.equal(view.canSpend,false);
-});
-
-test('Core prices are exact, use the saved revision, and charge only new placements',()=>{
+test('Core prices charge placements and refund removed objects and layers at the same rates',()=>{
   const house=(variant,floors=1)=>[1,1,'grass','house',floors,variant];
   for(const [variant,cost] of [['air-command',100n],['transporter',100n],['tower',20n],['habitat',20n]])
     assert.equal(cellCoreCost(null,house(variant)),cost);
@@ -220,12 +196,49 @@ test('Core prices are exact, use the saved revision, and charge only new placeme
   assert.equal(cellCoreCost(null,[1,1,'dirt','wheat']),8n);
   assert.equal(cellCoreCost([1,1,'dirt','wheat'],[1,1,'dirt','wheat',4]),0n,'Growing crops has no placement cost');
   assert.equal(cellCoreCost(house('tower'),[1,1,'sand','house',1,'tower',4,null,[{k:'fence',f:2}]]),8n);
-  assert.equal(cellCoreCost(house('tower'),[1,1,'stone',null,1,null,200]),0n);
+  assert.equal(cellCoreCost(house('tower'),[1,1,'stone',null,1,null,200]),-20n);
+  assert.equal(cellCoreCost(house('tower',3),house('tower',2)),-20n);
+  assert.equal(cellCoreCost(house('air-command'),house('tower')),-80n);
+  assert.equal(cellCoreCost([1,1,'dirt',null,1,null,2],[1,1,'stone',null,1,null,5]),0n);
   const appearance={skin:'ice',colors:{core:'blue',glow:'red',eye:'white'}};
   assert.equal(visualCoreCost({kind:'appearance'},null,appearance),60n);
   assert.equal(visualCoreCost({kind:'appearance'},appearance,{...appearance,colors:{core:'red',glow:'red',eye:'blue'}}),10n);
   assert.equal(visualCoreCost({kind:'appearance'},appearance,appearance),0n);
   assert.equal(parseCore(formatCore(12345678901234567892n)),12345678901234567892n);
+});
+
+test('a signed Home save refunds both existing and newly saved objects once after reload',async()=>{
+  const savedTree=[0,0,'grass','tree'],tower=[1,1,'grass','house',2,'tower'];
+  const home={v:4,gridSize:50,environment:'EARTH',seed:'refund',cells:[savedTree]};
+  const target={kind:'home',id:tokenId};
+  const {worlds,fetcher}=setup({signer:owner,savedHome:home});
+  const first=worlds();
+  await first.creditCores(tokenId,[creditId]);
+  await first.load(target);
+  const built={...home,cells:[savedTree,tower]};
+  const placed=await first.save(target,built,'1');
+  assert.equal(placed.coreCostHundredths,'40');
+  assert.equal(await first.loadCores(tokenId),60n);
+
+  let submitted;
+  const reopened=worlds((url,options)=>{
+    if(url.pathname==='/worlds/save')submitted=[url,options];
+    return fetcher(url,options);
+  });
+  await reopened.load(target);
+  const stale=worlds();
+  await stale.load(target);
+  const erased={...home,cells:[]};
+  assert.equal(reopened.quote(target,erased),-50n);
+  assert.equal(await reopened.loadCores(tokenId),60n,'A draft erase leaves the stored balance alone');
+  const refunded=await reopened.save(target,erased,'2');
+  assert.equal(refunded.coreCostHundredths,'-50');
+  assert.deepEqual(refunded.world.document,erased);
+  assert.equal(await reopened.loadCores(tokenId),110n);
+  assert.equal((await fetcher(...submitted)).status,409,'Replaying the authorization cannot refund again');
+  await assert.rejects(stale.save(target,erased,'2'),/World changed on another device/);
+  assert.equal((await first.load(target)).world.revision,'3');
+  assert.equal(await first.loadCores(tokenId),110n);
 });
 
 test('Home toolbar shows the actual Core price for paid tools and variants',()=>{

@@ -1,3 +1,5 @@
+import {chooseActivity} from '../../battle-bros-backend/packages/shared/src/need-activities.mjs';
+
 // Development fixtures use real contract calls; only time, ETH funding and VRF are mocked.
 export async function seedEstablishedGame({provider,ethers,admin,bros,combat,needs,stETH,vrf,playerAddress}) {
   const player=playerAddress??await (await provider.getSigner(1)).getAddress();
@@ -26,6 +28,12 @@ export async function seedEstablishedGame({provider,ethers,admin,bros,combat,nee
     for(const [token,training] of trainingByToken)
       await tx(bros.connect(token<=6?owner:opponent).hatch(token,(token-1)%4,training,defense,`Local Bro ${token}`));
     await advance(86400);
+    // Level 3 starts at 510 XP. At the default quarter-XP per three hours,
+    // a 255-day tenure earns it through the same departure rule players use.
+    await tx(combat.connect(owner).claim(1,2,(await combat.locations(1)).nonce,defense));
+    await advance(255*86400);
+    await tx(combat.connect(owner).vacate(2));
+    if(await bros.levelOf(2)!==3n)throw Error('Scenario BRO 2 did not reach level 3');
     await tx(combat.connect(opponent).claim(1,7,(await combat.locations(1)).nonce,defense));
     const coder=ethers.AbiCoder.defaultAbiCoder(),domain=ethers.keccak256(ethers.toUtf8Bytes('BATTLE_RESULT'));
     // Level 2 requires 250 XP. Sixteen full-stake attacker wins earn 256 XP.
@@ -48,20 +56,43 @@ export async function seedEstablishedGame({provider,ethers,admin,bros,combat,nee
     await advance(86400);await boost();
     await tx(combat.connect(owner).claim(2,3,(await combat.locations(2)).nonce,defense));
     await tx(needs.scheduleProbability(10000));
-    const dailyNeed=async()=>{
-      await advance(86400);await tx(needs.requestNeeds());
-      const day=await needs.daysByEpoch(await needs.epoch());await tx(vrf.fulfill(day.requestId,99));
+    const dailyNeed=async(expectedActivities=[])=>{
+      const epoch=await needs.epoch()+1n;
+      await provider.send('evm_setNextBlockTimestamp',[Number(epoch*86400n+1n)]);
+      await tx(needs.requestNeeds());
+      const day=await needs.daysByEpoch(epoch);
+      let seed=99;
+      if(expectedActivities.length){
+        const since=(await provider.getBlock('latest')).timestamp+1;
+        const candidates=await Promise.all(expectedActivities.map(async([token,type])=>{
+          const state=await bros.broState(token);
+          return {type,bro:{tokenId:String(token),active:true,hatchedAt:String(state.hatchedAt),level:String(await bros.levelOf(token)),
+            need:{active:true,sourceEpoch:String(epoch),activeSinceTimestamp:String(since)}}};
+        }));
+        const publication={chainId:String((await provider.getNetwork()).chainId),deploymentId:combat.target,
+          needs:{seeds:[{epoch:String(epoch),seed:''}]}};
+        // Pick one mock fulfillment before submitting it, using the same
+        // assignment policy as the publisher for these test activities.
+        for(seed=1;seed<=256;seed++){
+          publication.needs.seeds[0].seed=String(seed);
+          if(candidates.every(({type,bro})=>chooseActivity(publication,bro,null).type===type))break;
+        }
+        if(seed>256)throw Error('Could not select the scenario Needs');
+        await provider.send('evm_setNextBlockTimestamp',[since]);
+      }
+      await tx(vrf.fulfill(day.requestId,seed));
       for(const token of [1,2,4,8])await tx(bros.syncNeeds(token,32));
     };
     await dailyNeed();
     for(const token of [1,2,4])await tx(bros.connect(owner).care(token));
     await tx(bros.connect(opponent).care(8));
-    await dailyNeed();await tx(bros.connect(owner).care(4));await tx(bros.connect(opponent).care(8));
+    await dailyNeed([[1,'appearance'],[2,'air-command']]);
+    await tx(bros.connect(owner).care(4));await tx(bros.connect(opponent).care(8));
     await advance(86400);await boost();
     await tx(bros.settle(4));
     return {name:'established-v1',playerAddress:player,opponentAddress,roster:[
-      {tokenId:'1',role:'Open Need; previous care completed'},
-      {tokenId:'2',role:'Open Need; previous care completed'},
+      {tokenId:'1',role:'Level 1; appearance Need'},
+      {tokenId:'2',role:'Level 3; Air Command Need at Home'},
       {tokenId:'3',role:'Level 2 veteran; defends territory 2'},
       {tokenId:'4',role:'Level 2 veteran; cared for; ready to claim'},
       {tokenId:'5',role:'Unhatched'}, {tokenId:'6',role:'Unhatched'},

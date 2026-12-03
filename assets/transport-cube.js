@@ -43,6 +43,14 @@
     phase=root?'deployed':'carried';cube.visible=false;age=0;landing=null;top.position.y=.055;
   }
   function reset(){suspend(true);}
+  function adopt(actor){
+    syncSource();
+    if(!actor||actor!==source)return false;
+    root=stored=actor;deployed=true;phase='deployed';age=0;landing=null;
+    actorScale=(actor.userData.transportRestScale||actor.scale).clone();
+    cube.visible=false;top.position.y=.055;
+    return true;
+  }
   function launch(){
     hooks.hand(hand);cube.position.copy(hand);hooks.direction(velocity).normalize().multiplyScalar(7);velocity.y+=1.8;
     cube.rotation.set(0,0,0);cube.scale.setScalar(1);top.position.y=.055;
@@ -149,5 +157,5 @@
     if(root&&deployed&&['deployed','returning'].includes(phase))hooks.animate(root,t,dt);
     if(root)hooks.visual?.(root);
   }
-  return {throw:throwCube,capture,tick,reset,suspend,get root(){return deployed?root:null;},get phase(){return phase;},get cube(){return cube;}};
+  return {throw:throwCube,capture,tick,reset,suspend,adopt,get root(){return deployed?root:null;},get phase(){return phase;},get cube(){return cube;}};
 });

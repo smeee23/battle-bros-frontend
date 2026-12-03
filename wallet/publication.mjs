@@ -1,5 +1,5 @@
 import {assertTrustedPublication} from './config.mjs';
-import {contentHash,validateAppearance} from '../../battle-bros-backend/packages/shared/src/world-save.mjs';
+import {contentHash,validateAppearance,validateWorld} from '../../battle-bros-backend/packages/shared/src/world-save.mjs';
 async function readVerifiedPublication(settings,url,fetcher,previous) {
   const response=await fetcher(url,{cache:'no-store',credentials:'omit'});
   if(!response.ok)throw Error('Publication manifest unavailable');
@@ -36,20 +36,25 @@ export function createTerritoryPublicationReader(settings,fetcher=fetch) {
   };
 }
 
-export async function readPublishedAppearance(descriptor,manifestUrl,fetcher=fetch) {
+async function readPublishedVisual(descriptor,manifestUrl,fetcher,expectedKind,validate) {
   const {kind,id,revision,contentHash:hash,path}=descriptor;
-  if(kind!=='appearance'||!/^[1-9]\d*$/.test(id)||!/^[1-9]\d*$/.test(revision)
-    ||!/^0x[a-f0-9]{64}$/.test(hash)||path!==`worlds/appearance/${id}/${revision}-${hash.slice(2)}.json`){
-    throw Error('Invalid appearance descriptor');
+  if(kind!==expectedKind||!/^[1-9]\d*$/.test(id)||!/^[1-9]\d*$/.test(revision)
+    ||!/^0x[a-f0-9]{64}$/.test(hash)||path!==`worlds/${kind}/${id}/${revision}-${hash.slice(2)}.json`){
+    throw Error('Invalid published '+expectedKind+' descriptor');
   }
   const response=await fetcher(new URL(path,manifestUrl),{
     credentials:'omit',cache:'force-cache',signal:globalThis.AbortSignal?.timeout?.(5000)
   });
-  if(!response.ok)throw Error('Published appearance unavailable');
+  if(!response.ok)throw Error('Published '+kind+' unavailable');
   const saved=await response.json();
   if(saved.schemaVersion!==1||saved.kind!==kind||saved.id!==id||saved.revision!==revision
-    ||saved.contentHash!==hash||contentHash(validateAppearance(saved.world))!==hash){
-    throw Error('Published appearance identity or content mismatch');
+    ||saved.contentHash!==hash||contentHash(validate(saved.world))!==hash){
+    throw Error('Published '+kind+' identity or content mismatch');
   }
   return saved.world;
 }
+
+export const readPublishedAppearance=(descriptor,manifestUrl,fetcher=fetch)=>
+  readPublishedVisual(descriptor,manifestUrl,fetcher,'appearance',validateAppearance);
+export const readPublishedHome=(descriptor,manifestUrl,fetcher=fetch)=>
+  readPublishedVisual(descriptor,manifestUrl,fetcher,'home',validateWorld);

@@ -207,6 +207,31 @@ assert.equal(briefing.readyDraft('7',true).name,'Nova');
 assert.equal(briefing.readyDraft('8',true),null,'The checklist belongs to the open BRO');
 homeCells.delete('2,1');assert.equal(briefing.readyDraft('7',true),null,'Submission rechecks a just-removed fence segment');
 
+function checkNeedHome(level){
+ const cells=[...homeCells].map(([key,cell])=>[
+  ...key.split(',').map(Number),cell.terrain,cell.kind,1,cell.buildingType??null,1,cell.fenceSide??null,
+  cell.extras?.map(extra=>({k:extra.kind,s:extra.fenceSide,f:1}))??null,null,cell.appearance??null
+ ]);
+ return checklist.evaluateNeedHome({gridSize:50,cells},level);
+}
+homeCells.clear();
+loop([[1,1],[7,1],[7,7],[1,7]]);
+place(2,2,'house',{buildingType:'habitat'});place(3,2,'wheat');
+assert.equal(checkNeedHome('1').ready,true,'Level 1 shares the hatch enclosure and structure checks');
+assert.equal(checkNeedHome('2').ready,false,'Requirements increase at the confirmed BRO level');
+homeCells.clear();
+loop([[1,1],[11,1],[11,11],[1,11]]);
+for(let x=2;x<=4;x++)place(x,2,'house',{buildingType:'tower'});
+for(let x=2;x<=6;x++)place(x,3,'carrot');
+place(2,4,'house',{buildingType:'air-command'});
+place(12,3,'voxel-build',{appearance:{voxelBuildId:'crystal-mining-rig'}});
+assert.equal(checkNeedHome('3').ready,true,'Air Command counts inside the enclosure');
+assert.equal(checkNeedHome('5').ready,false,'A weapons platform outside the enclosure does not satisfy Level 5');
+place(3,4,'voxel-build',{appearance:{voxelBuildId:'crystal-mining-rig'}});
+assert.equal(checkNeedHome('5').ready,true);
+homeCells.delete('2,1');
+assert.equal(checkNeedHome('5').ready,false,'An opening fails the same perimeter check as hatching');
+
 homeCells.clear();place(9,9,'flower');
 loop([[1,1],[9,1],[9,5],[5,5],[5,9],[1,9]]);
 place(2,2,'house',{buildingType:'tower'});place(2,6,'wheat');assert.equal(stage(),6,'An irregular enclosure can contain both required placements');

@@ -141,4 +141,19 @@ context.window.battleBrosTrainingWeights.request=()=>({groups:['defense'],values
 await get('training-weights-save').onclick();assert.equal(weightSaves.length,1,'Facility save handler rejects defense requests');
 get('training-appearance-cancel').onclick();assert(get('battlebro-training-editor').hidden);
 console.log('Training facility weights: late data recovery, enabled save button, training-only payload and defense rejection passed');
+
+const recoveredSkin=source.userData.visualVariant;
+const acceptedSkin=recoveredSkin==='lava'?'ice':'lava';
+const {eye='default',core='default',glow='default'}=source.userData.colors??{};
+context.window.battleBrosAcceptedAppearance=()=>({v:1,skin:acceptedSkin,colors:{eye,core,glow}});
+run('enterTrainingAppearance()');
+assert(!get('training-appearance-done').disabled,'A previously recovered draft can be saved without making another edit');
+run('leaveTrainingAppearance(false)');
+assert.equal(source.userData.visualVariant,recoveredSkin,'Interrupting training keeps the draft');
+run('enterTrainingAppearance()');
+get('training-appearance-cancel').onclick();
+assert.equal(source.userData.visualVariant,acceptedSkin,'Explicitly discarding the recovered draft restores the accepted appearance');
+run('enterTrainingAppearance()');
+assert(get('training-appearance-done').disabled,'Matching appearance values are clean regardless of key order');
+get('training-appearance-cancel').onclick();
 })().catch(error=>{console.error(error);process.exitCode=1;});
